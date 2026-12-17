@@ -1,0 +1,73 @@
+{"timestamp":"00:00:00.528","source":"Server","level":"LOG","message":"- Cache Components enabled"}
+{"timestamp":"00:00:00.528","source":"Server","level":"LOG","message":"- Partial Prefetching enabled"}
+{"timestamp":"00:00:00.528","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:03.759","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:04:08.686","source":"Server","level":"LOG","message":"✓ Compiled in 721ms"}
+{"timestamp":"00:04:15.486","source":"Server","level":"LOG","message":"✓ Compiled in 29ms"}
+{"timestamp":"00:04:38.192","source":"Server","level":"LOG","message":"✓ Compiled in 31ms"}
+{"timestamp":"00:05:08.104","source":"Server","level":"LOG","message":"✓ Compiled in 12ms"}
+{"timestamp":"00:05:16.609","source":"Server","level":"LOG","message":"✓ Compiled in 32ms"}
+{"timestamp":"00:05:45.983","source":"Server","level":"ERROR","message":"⨯ ./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\n\n\nhttps://nextjs.org/docs/messages/module-not-found\n\n"}
+{"timestamp":"00:05:46.321","source":"Server","level":"ERROR","message":"⨯ ./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\n\n\nhttps://nextjs.org/docs/messages/module-not-found\n\n"}
+{"timestamp":"00:05:46.337","source":"Browser","level":"ERROR","message":"./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\nhttps://nextjs.org/docs/messages/module-not-found "}
+{"timestamp":"00:05:46.339","source":"Server","level":"ERROR","message":"[browser] \"./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\nhttps://nextjs.org/docs/messages/module-not-found\" \"\""}
+{"timestamp":"00:05:46.415","source":"Browser","level":"ERROR","message":"Uncaught Error: ./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\n\n\nhttps://nextjs.org/docs/messages/module-not-found\n\n\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)"}
+{"timestamp":"00:05:46.415","source":"Server","level":"ERROR","message":"[browser] \"\\u001b[31mUncaught Error: ./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\n\\n\\nhttps://nextjs.org/docs/messages/module-not-found\\n\\n\\u001b[39m\\n\\u001b[31m    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\\u001b[39m\""}
+{"timestamp":"00:05:46.415","source":"Browser","level":"ERROR","message":"./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\nhttps://nextjs.org/docs/messages/module-not-found "}
+{"timestamp":"00:05:46.416","source":"Server","level":"ERROR","message":"[browser] \"./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\nhttps://nextjs.org/docs/messages/module-not-found\" \"\""}
+{"timestamp":"00:05:46.454","source":"Browser","level":"ERROR","message":"./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\nhttps://nextjs.org/docs/messages/module-not-found "}
+{"timestamp":"00:05:46.454","source":"Server","level":"ERROR","message":"[browser] \"./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\nhttps://nextjs.org/docs/messages/module-not-found\" \"\""}
+{"timestamp":"00:05:48.294","source":"Browser","level":"ERROR","message":"Uncaught Error: ./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\n\n\nhttps://nextjs.org/docs/messages/module-not-found\n\n\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)"}
+{"timestamp":"00:05:48.294","source":"Server","level":"ERROR","message":"[browser] \"\\u001b[31mUncaught Error: ./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\n\\n\\nhttps://nextjs.org/docs/messages/module-not-found\\n\\n\\u001b[39m\\n\\u001b[31m    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\\n    at <unknown> (https://nextjs.org/docs/messages/module-not-found)\\u001b[39m\""}
+{"timestamp":"00:05:48.305","source":"Browser","level":"ERROR","message":"./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\nhttps://nextjs.org/docs/messages/module-not-found "}
+{"timestamp":"00:05:48.305","source":"Server","level":"ERROR","message":"[browser] \"./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\nhttps://nextjs.org/docs/messages/module-not-found\" \"\""}
+{"timestamp":"00:05:48.337","source":"Browser","level":"ERROR","message":"./app/marketplace/page.tsx:2:1\nError: Module not found: Can't resolve '../components/Nav'\n  1 | import type { Metadata } from \"next\";\n> 2 | import Nav from \"../components/Nav\";\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  3 |\n  4 | export const metadata: Metadata = { title: \"Skin Marketplace (co...\n  5 |\n\nhttps://nextjs.org/docs/messages/module-not-found "}
+{"timestamp":"00:05:48.337","source":"Server","level":"ERROR","message":"[browser] \"./app/marketplace/page.tsx:2:1\\nError: Module not found: Can't resolve '../components/Nav'\\n  1 | import type { Metadata } from \\\"next\\\";\\n> 2 | import Nav from \\\"../components/Nav\\\";\\n    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  3 |\\n  4 | export const metadata: Metadata = { title: \\\"Skin Marketplace (co...\\n  5 |\\n\\nhttps://nextjs.org/docs/messages/module-not-found\" \"\""}
+{"timestamp":"00:06:38.424","source":"Server","level":"LOG","message":"✓ Compiled in 30ms"}
+{"timestamp":"00:06:38.572","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:11:12.016","source":"Server","level":"LOG","message":"✓ Compiled in 33ms"}
+{"timestamp":"00:11:37.871","source":"Server","level":"LOG","message":"✓ Compiled in 26ms"}
+{"timestamp":"00:11:59.473","source":"Server","level":"LOG","message":"✓ Compiled in 21ms"}
+{"timestamp":"00:12:20.717","source":"Server","level":"LOG","message":"✓ Compiled in 22ms"}
+{"timestamp":"00:13:20.911","source":"Server","level":"LOG","message":"✓ Compiled in 18ms"}
+{"timestamp":"00:14:25.021","source":"Server","level":"LOG","message":"✓ Compiled in 32ms"}
+{"timestamp":"00:14:32.642","source":"Server","level":"LOG","message":"✓ Compiled in 20ms"}
+{"timestamp":"00:14:42.690","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:20:30.813","source":"Server","level":"LOG","message":"✓ Compiled in 28ms"}
+{"timestamp":"00:20:41.426","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:20:48.015","source":"Server","level":"LOG","message":"✓ Compiled in 13ms"}
+{"timestamp":"00:21:02.665","source":"Server","level":"LOG","message":"✓ Compiled in 15ms"}
+{"timestamp":"00:21:11.497","source":"Server","level":"LOG","message":"✓ Compiled in 22ms"}
+{"timestamp":"00:24:46.715","source":"Server","level":"LOG","message":"✓ Compiled in 22ms"}
+{"timestamp":"00:24:54.306","source":"Server","level":"LOG","message":"✓ Compiled in 17ms"}
+{"timestamp":"00:27:11.777","source":"Server","level":"LOG","message":"✓ Compiled in 23ms"}
+{"timestamp":"00:27:19.581","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:29:26.611","source":"Server","level":"LOG","message":"✓ Compiled in 30ms"}
+{"timestamp":"00:29:49.843","source":"Server","level":"LOG","message":"✓ Compiled in 14ms"}
+{"timestamp":"00:32:38.887","source":"Server","level":"LOG","message":"✓ Compiled in 25ms"}
+{"timestamp":"00:36:05.732","source":"Server","level":"LOG","message":"✓ Compiled in 15ms"}
+{"timestamp":"00:36:18.926","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:37:54.541","source":"Server","level":"LOG","message":"✓ Compiled in 21ms"}
+{"timestamp":"00:39:43.639","source":"Server","level":"LOG","message":"✓ Compiled in 12ms"}
+{"timestamp":"00:40:11.218","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:41:52.229","source":"Server","level":"LOG","message":"✓ Compiled in 22ms"}
+{"timestamp":"00:47:09.224","source":"Server","level":"LOG","message":"✓ Compiled in 21ms"}
+{"timestamp":"00:47:44.847","source":"Server","level":"LOG","message":"✓ Compiled in 20ms"}
+{"timestamp":"00:49:55.455","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:51:17.630","source":"Server","level":"LOG","message":"✓ Compiled in 15ms"}
+{"timestamp":"00:51:35.518","source":"Server","level":"LOG","message":"✓ Compiled in 12ms"}
+{"timestamp":"00:53:33.194","source":"Server","level":"LOG","message":"✓ Compiled in 17ms"}
+{"timestamp":"00:54:21.459","source":"Server","level":"LOG","message":"✓ Compiled in 30ms"}
+{"timestamp":"00:55:32.109","source":"Server","level":"LOG","message":"✓ Compiled in 11ms"}
+{"timestamp":"00:57:17.332","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"00:58:20.504","source":"Server","level":"LOG","message":"✓ Compiled in 20ms"}
+{"timestamp":"00:59:11.051","source":"Server","level":"LOG","message":"✓ Compiled in 20ms"}
+{"timestamp":"00:59:42.625","source":"Server","level":"LOG","message":"✓ Compiled in 11ms"}
+{"timestamp":"01:03:27.703","source":"Server","level":"LOG","message":"✓ Compiled in 37ms"}
+{"timestamp":"01:03:38.556","source":"Server","level":"LOG","message":"✓ Compiled in 13ms"}
+{"timestamp":"01:03:51.490","source":"Server","level":"LOG","message":"✓ Compiled in 12ms"}
+{"timestamp":"01:05:12.538","source":"Server","level":"LOG","message":"✓ Compiled in 24ms"}
+{"timestamp":"01:09:59.233","source":"Server","level":"LOG","message":"✓ Compiled in 40ms"}
+{"timestamp":"01:10:44.975","source":"Server","level":"LOG","message":"✓ Compiled in 32ms"}
+{"timestamp":"01:11:09.811","source":"Server","level":"LOG","message":"✓ Compiled in 16ms"}
+{"timestamp":"01:11:32.284","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
