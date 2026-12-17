@@ -1,11 +1,13 @@
 export function RandomY2KStickers() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
-      {/* Upper-left circle: Acid-lime pixel star */}
+      {/* Upper-left: Acid-lime pixel star */}
       <svg
         viewBox="0 0 16 16"
-        className="pixel-art sprite-clean anim-bob absolute top-[18%] left-[8%] h-9 w-9"
-        style={{ animationDuration: "2.1s", animationDelay: "0.2s" }}
+        width={36}
+        height={36}
+        className="pixel-art sprite-clean anim-bob absolute top-[18%] left-[8%]"
+        style={{ width: 36, height: 36, animationDuration: "2.1s", animationDelay: "0.2s" }}
         shapeRendering="crispEdges"
       >
         <path
@@ -16,21 +18,25 @@ export function RandomY2KStickers() {
         />
       </svg>
 
-      {/* Upper-left circle secondary: Sparking cross */}
+      {/* Upper-left secondary: Sparking cross */}
       <svg
         viewBox="0 0 8 8"
-        className="pixel-art anim-spark absolute top-[28%] left-[16%] h-5 w-5"
-        style={{ animationDuration: "1.3s", animationDelay: "0.7s" }}
+        width={20}
+        height={20}
+        className="pixel-art anim-spark absolute top-[28%] left-[16%]"
+        style={{ width: 20, height: 20, animationDuration: "1.3s", animationDelay: "0.7s" }}
         shapeRendering="crispEdges"
       >
         <path fill="#ffffff" d="M3 0h2v3h3v2H5v3H3V5H0V3h3V0z" />
       </svg>
 
-      {/* Upper-right circle: Pixel heart */}
+      {/* Upper-right: Pixel heart */}
       <svg
         viewBox="0 0 16 16"
-        className="pixel-art sprite-clean anim-bob absolute top-[20%] right-[8%] h-9 w-9"
-        style={{ animationDuration: "2.8s", animationDelay: "1.1s" }}
+        width={36}
+        height={36}
+        className="pixel-art sprite-clean anim-bob absolute top-[20%] right-[8%]"
+        style={{ width: 36, height: 36, animationDuration: "2.8s", animationDelay: "1.1s" }}
         shapeRendering="crispEdges"
       >
         <path
@@ -40,21 +46,25 @@ export function RandomY2KStickers() {
         <rect x="4" y="4" width="2" height="1" fill="#ffd1e1" />
       </svg>
 
-      {/* Upper-right circle secondary: Sparking star */}
+      {/* Upper-right secondary: Sparking star */}
       <svg
         viewBox="0 0 8 8"
-        className="pixel-art anim-spark absolute top-[30%] right-[15%] h-5 w-5"
-        style={{ animationDuration: "1.9s", animationDelay: "0.3s" }}
+        width={20}
+        height={20}
+        className="pixel-art anim-spark absolute top-[30%] right-[15%]"
+        style={{ width: 20, height: 20, animationDuration: "1.9s", animationDelay: "0.3s" }}
         shapeRendering="crispEdges"
       >
         <path fill="#c7f23a" d="M3 0h2v3h3v2H5v3H3V5H0V3h3V0z" />
       </svg>
 
-      {/* Lower-center-left circle: Retro cursor */}
+      {/* Lower-center-left: Retro cursor */}
       <svg
         viewBox="0 0 16 16"
-        className="pixel-art sprite-clean anim-bob absolute top-[62%] left-[35%] h-8 w-8"
-        style={{ animationDuration: "2.6s", animationDelay: "1.4s" }}
+        width={32}
+        height={32}
+        className="pixel-art sprite-clean anim-bob absolute top-[62%] left-[35%]"
+        style={{ width: 32, height: 32, animationDuration: "2.6s", animationDelay: "1.4s" }}
         shapeRendering="crispEdges"
       >
         <path
@@ -68,8 +78,10 @@ export function RandomY2KStickers() {
       {/* Mid-left: Pixel cloud */}
       <svg
         viewBox="0 0 20 12"
-        className="pixel-art sprite-clean anim-bob absolute top-[54%] left-[5%] h-8 w-14"
-        style={{ animationDuration: "3.1s", animationDelay: "0.6s" }}
+        width={52}
+        height={32}
+        className="pixel-art sprite-clean anim-bob absolute top-[54%] left-[5%]"
+        style={{ width: 52, height: 32, animationDuration: "3.1s", animationDelay: "0.6s" }}
         shapeRendering="crispEdges"
       >
         <path
@@ -83,8 +95,10 @@ export function RandomY2KStickers() {
       {/* Mid-right: Music note */}
       <svg
         viewBox="0 0 16 16"
-        className="pixel-art sprite-clean anim-bob absolute top-[58%] right-[6%] h-9 w-9"
-        style={{ animationDuration: "2.2s", animationDelay: "0.9s" }}
+        width={36}
+        height={36}
+        className="pixel-art sprite-clean anim-bob absolute top-[58%] right-[6%]"
+        style={{ width: 36, height: 36, animationDuration: "2.2s", animationDelay: "0.9s" }}
         shapeRendering="crispEdges"
       >
         <path
@@ -97,8 +111,10 @@ export function RandomY2KStickers() {
       {/* Lower-right: Pixel floppy disk */}
       <svg
         viewBox="0 0 16 16"
-        className="pixel-art sprite-clean anim-bob absolute bottom-[18%] right-[14%] h-9 w-9"
-        style={{ animationDuration: "2.9s", animationDelay: "1.7s" }}
+        width={36}
+        height={36}
+        className="pixel-art sprite-clean anim-bob absolute bottom-[18%] right-[14%]"
+        style={{ width: 36, height: 36, animationDuration: "2.9s", animationDelay: "1.7s" }}
         shapeRendering="crispEdges"
       >
         <rect x="2" y="2" width="12" height="12" fill="#2894a8" />
@@ -110,8 +126,10 @@ export function RandomY2KStickers() {
       {/* Staggered sparks */}
       <svg
         viewBox="0 0 8 8"
-        className="pixel-art anim-spark absolute bottom-[14%] left-[12%] h-4 w-4"
-        style={{ animationDuration: "1.5s", animationDelay: "0.4s" }}
+        width={16}
+        height={16}
+        className="pixel-art anim-spark absolute bottom-[14%] left-[12%]"
+        style={{ width: 16, height: 16, animationDuration: "1.5s", animationDelay: "0.4s" }}
         shapeRendering="crispEdges"
       >
         <path fill="#ff5c93" d="M3 0h2v3h3v2H5v3H3V5H0V3h3V0z" />
@@ -119,8 +137,10 @@ export function RandomY2KStickers() {
 
       <svg
         viewBox="0 0 8 8"
-        className="pixel-art anim-spark absolute bottom-[10%] right-[26%] h-4 w-4"
-        style={{ animationDuration: "2.0s", animationDelay: "1.2s" }}
+        width={16}
+        height={16}
+        className="pixel-art anim-spark absolute bottom-[10%] right-[26%]"
+        style={{ width: 16, height: 16, animationDuration: "2.0s", animationDelay: "1.2s" }}
         shapeRendering="crispEdges"
       >
         <path fill="#c7f23a" d="M3 0h2v3h3v2H5v3H3V5H0V3h3V0z" />
