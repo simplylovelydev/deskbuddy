@@ -2,6 +2,16 @@ import type { Metadata } from "next";
 import { Inter, Press_Start_2P, Space_Mono } from "next/font/google";
 import "./globals.css";
 
+export const metadata: Metadata = {
+  title: "Deskbuddy — macOS Pixel Companion",
+  description: "Y2K macOS pixel companion with on-device AI.",
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "/icon.png",
+  },
+};
+
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-sans",
@@ -18,12 +28,6 @@ const spaceMono = Space_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 });
-
-export const metadata: Metadata = {
-  title: "DESKBUDDY — Native macOS Pixel Companion",
-  description:
-    "Lightweight native macOS desktop companion built with Swift, SwiftUI, ScreenCaptureKit, Vision OCR, and on-device Apple Intelligence.",
-};
 
 export default function RootLayout({
   children,
