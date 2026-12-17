@@ -1,26 +1,173 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    background-color: #d8e5ee;
+    color: #0e3a4a;
+    overflow-x: hidden;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  .font-pixel {
+    font-family: var(--font-pixel), monospace;
+  }
+
+  .font-mono-tech {
+    font-family: var(--font-mono), monospace;
+  }
+
+  .pixel-art {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  .y2k-bg {
+    background-color: #e9a8be;
+    background-image:
+      radial-gradient(circle at 22% 28%, rgba(244, 155, 186, 0.95) 0%, transparent 48%),
+      radial-gradient(circle at 76% 30%, rgba(242, 165, 193, 0.9) 0%, transparent 50%),
+      radial-gradient(circle at 48% 55%, rgba(164, 210, 224, 0.92) 0%, transparent 58%),
+      linear-gradient(125deg, #f0b2c5 0%, #c6dbe4 42%, #9dcad8 55%, #f0a7bf 100%);
+  }
+
+  .y2k-grid {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.65) 2px, transparent 2px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.65) 2px, transparent 2px);
+    background-size: 56px 56px;
+  }
+
+  .y2k-title {
+    color: #ffffff;
+    -webkit-text-stroke: 6px #2894a8;
+    paint-order: stroke fill;
+    text-shadow: 0 6px 0 #1f7b8c;
+  }
+
+  .y2k-oval {
+    background: linear-gradient(180deg, #b8dae6 0%, #86bdd0 55%, #72aec2 100%);
+    border: 2px solid #ffffff;
+  }
+
+  .sprite-clean {
+    filter: drop-shadow(0 6px 10px rgba(14, 58, 74, 0.2));
+    transition: transform 160ms ease;
+  }
+
+  .sprite-clean:hover {
+    transform: translateY(-3px) scale(1.04);
+  }
 }
+.sprite-clean {
+    filter: drop-shadow(0 6px 10px rgba(14, 58, 74, 0.22));
+    transition: transform 160ms ease;
+  }
+
+  @keyframes y2kSpark {
+    0%, 100% {
+      transform: scale(0.88);
+      opacity: 0.8;
+    }
+    50% {
+      transform: scale(1.18);
+      opacity: 1;
+    }
+  }
+
+  @keyframes y2kBob {
+    0%, 100% {
+      transform: translateY(0px);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes y2kTiltLeft {
+    0%, 100% {
+      transform: rotate(-12deg) translateY(0px);
+    }
+    50% {
+      transform: rotate(-8deg) translateY(-5px);
+    }
+  }
+
+  @keyframes y2kTiltRight {
+    0%, 100% {
+      transform: rotate(-12deg) translateY(0px);
+    }
+    50% {
+      transform: rotate(-8deg) translateY(-5px);
+    }
+  }
+
+  .anim-spark {
+    animation: y2kSpark 1.4s steps(2, end) infinite;
+  }
+
+  .anim-bob {
+    animation: y2kBob 2.2s ease-in-out infinite;
+  }
+
+  .anim-tilt-left {
+    animation: y2kTiltLeft 2.4s ease-in-out infinite;
+  }
+
+  .anim-tilt-right {
+    animation: y2kTiltRight 2.4s ease-in-out infinite;
+  }
+
+  @keyframes y2kSpark {
+    0%, 100% {
+      transform: scale(0.85) rotate(0deg);
+      opacity: 0.78;
+    }
+    50% {
+      transform: scale(1.2) rotate(12deg);
+      opacity: 1;
+    }
+  }
+
+  @keyframes y2kBob {
+    0%, 100% {
+      transform: translateY(0px) rotate(-4deg);
+    }
+    50% {
+      transform: translateY(-7px) rotate(4deg);
+    }
+  }
+
+  @keyframes y2kTiltLeft {
+    0%, 100% {
+      transform: rotate(-12deg) translateY(0px);
+    }
+    50% {
+      transform: rotate(-8deg) translateY(-5px);
+    }
+  }
+
+  @keyframes y2kTiltRight {
+    0%, 100% {
+      transform: rotate(12deg) translateY(0px);
+    }
+    50% {
+      transform: rotate(8deg) translateY(-5px);
+    }
+  }
+
+  .anim-spark {
+    animation: y2kSpark 1.6s steps(2, end) infinite;
+  }
+
+  .anim-bob {
+    animation: y2kBob 2.4s ease-in-out infinite;
+  }
+
+  .anim-tilt-left {
+    animation: y2kTiltLeft 2.4s ease-in-out infinite;
+  }
+
+  .anim-tilt-right {
+    animation: y2kTiltRight 2.4s ease-in-out infinite;
+  }
