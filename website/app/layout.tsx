@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Press_Start_2P, Space_Mono } from "next/font/google";
+import { FloatingTreatButton } from "./components/SupportTreat";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -41,6 +42,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-[#050816] font-sans text-[#F4F6FF] antialiased selection:bg-cyan-400/30 selection:text-white">
         {children}
+        <FloatingTreatButton />
       </body>
     </html>
   );

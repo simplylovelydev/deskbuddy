@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 interface SiteHeaderProps {
-  active?: "home" | "marketplace";
+  active?: "home" | "marketplace" | "support";
 }
 
 export function SiteHeader({ active = "home" }: SiteHeaderProps) {
@@ -49,7 +49,19 @@ export function SiteHeader({ active = "home" }: SiteHeaderProps) {
             className="text-white transition hover:text-[#c7f23a]"
           >
             GitHub
+
+      
           </a>
+          <Link
+            href="/support"
+            className={`transition ${
+              active === "support"
+                ? "text-[#c7f23a]"
+                : "text-white hover:text-[#c7f23a]"
+            }`}
+          >
+            Support
+          </Link>
         </nav>
       </div>
     </header>
