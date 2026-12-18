@@ -83,7 +83,7 @@ export function FloatingTreatButton() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Buy me a treat"
-        className="fixed right-5 bottom-5 z-40 inline-flex items-center gap-2 border-2 border-[#145c6a] bg-[#c7f23a] px-3.5 py-2.5 font-pixel text-[11px] text-[#145c6a] shadow-[4px_4px_0px_#145c6a] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+        className="fixed right-5 bottom-20 z-40 inline-flex items-center gap-2 border-2 border-[#145c6a] bg-[#c7f23a] px-3.5 py-2.5 font-pixel text-[11px] text-[#145c6a] shadow-[4px_4px_0px_#145c6a] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
       >
         <svg
           viewBox="0 0 16 16"
