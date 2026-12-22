@@ -1,7 +1,3 @@
-# Deskbuddy
-
-A lightweight native macOS desktop companion built with Swift, SwiftUI, ScreenCaptureKit, Vision, and Apple Intelligence (`FoundationModels`).
-
 <p align="center">
   <img src="Deskbuddy/Assets.xcassets/AppIcon.appiconset/Logo-Photoroom%20(1).png" width="120" height="120" alt="Deskbuddy App Icon" />
 </p>
@@ -13,14 +9,11 @@ A lightweight native macOS desktop companion built with Swift, SwiftUI, ScreenCa
 </p>
 
 <p align="center">
-  <a href="https://github.com/simplylovelydev/deskbuddy/releases/latest">
-    <img src="https://img.shields.io/github/v/release/simplylovelydev/deskbuddy?label=release" alt="Latest Release" />
-  </a>
+  <a href="https://github.com/simplylovelydev/deskbuddy/releases/latest"><img src="https://img.shields.io/github/v/release/simplylovelydev/deskbuddy?label=release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-000000?logo=apple" alt="macOS Apple Silicon" />
   <img src="https://img.shields.io/badge/language-Swift-F05138?logo=swift&logoColor=white" alt="Swift" />
-  <a href="LICENSE.md">
-    <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
-  </a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
+  <a href="https://deskbuddy-sable.vercel.app"><img src="https://img.shields.io/badge/website-deskbuddy--sable.vercel.app-6366F1?logo=vercel&logoColor=white" alt="Website" /></a>
 </p>
 
 ---
@@ -58,7 +51,7 @@ A lightweight native macOS desktop companion built with Swift, SwiftUI, ScreenCa
 
 ### Option 1: Pre-built Release (Recommended)
 
-1. Download **`Deskbuddy-v2.0.1.dmg`** (or the latest release) from the [Releases](https://github.com/simplylovelydev/deskbuddy/releases/latest) page.
+1. Download **`Deskbuddy-v2.0.1.dmg`** (or the latest release) from the [Releases](https://github.com/simplylovelydev/deskbuddy/releases/latest) page or [deskbuddy-sable.vercel.app](https://deskbuddy-sable.vercel.app).
 2. Open the `.dmg` and drag **Deskbuddy.app** into **Applications**.
 3. If macOS Gatekeeper warns about an unsigned app, right-click **Deskbuddy.app** → **Open** (or allow it in **System Settings → Privacy & Security**).
 4. Complete the setup guide and grant whichever permissions you want.
@@ -162,7 +155,16 @@ Previous v1 source is archived on the [`backup-v1`](https://github.com/simplylov
 
 ---
 
+## Contributing & Community
+
+Contributions, bug reports, and custom sprite packs are welcome!
+
+- [Contributing Guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Website](https://deskbuddy-sable.vercel.app)
+
+---
+
 ## License
 
 Licensed under the [MIT License](LICENSE.md) © 2026 Dinesh Munagala.
-
