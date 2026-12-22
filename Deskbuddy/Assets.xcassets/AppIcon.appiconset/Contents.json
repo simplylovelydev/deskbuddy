@@ -1,25 +1,21 @@
 {
   "images" : [
     {
-      "filename" : "Logo-Photoroom.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "16x16"
     },
     {
-      "filename" : "Logo-Photoroom 1.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "16x16"
     },
     {
-      "filename" : "Logo-Photoroom 2.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "32x32"
     },
     {
-      "filename" : "Logo-Photoroom 3.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "32x32"
@@ -31,19 +27,16 @@
       "size" : "128x128"
     },
     {
-      "filename" : "imresizer-resize-Logo-Photoroom.jpg",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "128x128"
     },
     {
-      "filename" : "Logo-Photoroom 8.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "256x256"
     },
     {
-      "filename" : "Logo-Photoroom 9.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "256x256"

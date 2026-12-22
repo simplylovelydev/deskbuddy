@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>Fonts provided by application (ATSApplicationFontsPath)</key>
-	<string>PressStart2P-Regular.ttf</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Deskbuddy needs screen recording permission to see your screen and react to what you're doing.</string>
 </dict>
 </plist>

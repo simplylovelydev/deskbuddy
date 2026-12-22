@@ -38,6 +38,21 @@ enum BuddyPersona: String, CaseIterable, Identifiable {
     case bf = "BF"
 
     var id: String { rawValue }
+
+    var assetPrefix: String {
+        self == .bf ? "bf" : "gf"
+    }
+
+    var folderName: String {
+        rawValue
+    }
+}
+
+enum CompanionMode: String, CaseIterable, Identifiable {
+    case companion = "Companion"
+    case helper = "Helper"
+
+    var id: String { rawValue }
 }
 
 final class BuddySettings: ObservableObject {
@@ -54,6 +69,22 @@ final class BuddySettings: ObservableObject {
     @AppStorage("spriteSize") var spriteSize: Double = 112.0
     @AppStorage("bubbleThemeRaw") var bubbleThemeRaw: String = BubbleTheme.classicCream.rawValue
     @AppStorage("personaRaw") var personaRaw: String = BuddyPersona.gf.rawValue
+    @AppStorage("companionModeRaw") var companionModeRaw: String = CompanionMode.companion.rawValue
+
+    // Connected Apple Apps
+    @AppStorage("calendarAlertsEnabled") var calendarAlertsEnabled: Bool = true
+    @AppStorage("remindersAlertsEnabled") var remindersAlertsEnabled: Bool = true
+    @AppStorage("musicLinkEnabled") var musicLinkEnabled: Bool = true
+    @AppStorage("contactsLinkEnabled") var contactsLinkEnabled: Bool = true
+    @AppStorage("mailOTPEnabled") var mailOTPEnabled: Bool = true
+    @AppStorage("messagesOTPEnabled") var messagesOTPEnabled: Bool = true
+    @AppStorage("autoCopyOTP") var autoCopyOTP: Bool = false
+    @AppStorage("notesLinkEnabled") var notesLinkEnabled: Bool = true
+    @AppStorage("phoneLinkEnabled") var phoneLinkEnabled: Bool = true
+
+    // GitHub Updates
+    @AppStorage("autoCheckUpdates") var autoCheckUpdates: Bool = true
+    @AppStorage("lastUpdateCheckTimestamp") var lastUpdateCheckTimestamp: Double = 0
 
     var displayName: String {
         let trimmed = buddyName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -72,5 +103,10 @@ final class BuddySettings: ObservableObject {
     var persona: BuddyPersona {
         get { BuddyPersona(rawValue: personaRaw) ?? .gf }
         set { personaRaw = newValue.rawValue; objectWillChange.send() }
+    }
+
+    var companionMode: CompanionMode {
+        get { CompanionMode(rawValue: companionModeRaw) ?? .companion }
+        set { companionModeRaw = newValue.rawValue; objectWillChange.send() }
     }
 }

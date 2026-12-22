@@ -15,13 +15,17 @@ struct SpritePadding {
 enum SpriteMetrics {
     private static var cache: [String: SpritePadding] = [:]
 
-    static func measure(_ imageName: String) -> SpritePadding {
-        if let cached = cache[imageName] {
+    static func clearCache() {
+        cache.removeAll()
+    }
+
+    static func measure(_ nsImage: NSImage?, cacheKey: String) -> SpritePadding {
+        if let cached = cache[cacheKey] {
             return cached
         }
 
         let fallback = SpritePadding(top: 0.15, bottom: 0.15, aspectRatio: 1.0)
-        guard let nsImage = NSImage(named: imageName),
+        guard let nsImage,
               let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             return fallback
         }
@@ -69,34 +73,39 @@ enum SpriteMetrics {
             bottom: bottomEmpty / CGFloat(height),
             aspectRatio: CGFloat(width) / CGFloat(height)
         )
-        cache[imageName] = result
+        cache[cacheKey] = result
         return result
     }
 
-    static func metrics(for persona: BuddyPersona) -> SpritePadding {
-        if persona == .bf, NSImage(named: "bf_idle") != nil {
-            return measure("bf_idle")
-        }
-        return measure("buddy_idle")
+    @MainActor
+    static func metrics(for persona: BuddyPersona, packID: String? = nil) -> SpritePadding {
+        let resolved = SpritePackManager.shared.image(packID: packID, persona: persona, pose: "idle")
+        return measure(resolved.image, cacheKey: resolved.cacheKey)
     }
 
-    static func scaleFactor(for persona: BuddyPersona) -> CGFloat {
-        guard persona == .bf, NSImage(named: "bf_idle") != nil else { return 1.0 }
-        let gfHeight = measure("buddy_idle").contentHeight
-        let bfHeight = measure("bf_idle").contentHeight
+    @MainActor
+    static func scaleFactor(for persona: BuddyPersona, packID: String? = nil) -> CGFloat {
+        guard persona == .bf else { return 1.0 }
+        let gfResolved = SpritePackManager.shared.image(packID: packID, persona: .gf, pose: "idle")
+        let bfResolved = SpritePackManager.shared.image(packID: packID, persona: .bf, pose: "idle")
+        let gfHeight = measure(gfResolved.image, cacheKey: gfResolved.cacheKey).contentHeight
+        let bfHeight = measure(bfResolved.image, cacheKey: bfResolved.cacheKey).contentHeight
         return min(1.25, max(0.60, gfHeight / bfHeight))
     }
 
+    @MainActor
     static var topPaddingRatio: CGFloat {
         metrics(for: BuddySettings.shared.persona).top
     }
 
+    @MainActor
     static var bottomPaddingRatio: CGFloat {
         metrics(for: BuddySettings.shared.persona).bottom
     }
 }
 
 struct AnimatedBuddySprite: View {
+    @ObservedObject private var packManager = SpritePackManager.shared
     let persona: BuddyPersona
     let spriteSize: Double
     let theme: BubbleTheme
@@ -105,6 +114,7 @@ struct AnimatedBuddySprite: View {
     let isWalking: Bool
     let mood: BuddyMood
     let showBubble: Bool
+    let isPowerPaused: Bool
     @Binding var facingLeft: Bool
 
     @State private var walkFrame: Int = 0
@@ -113,57 +123,73 @@ struct AnimatedBuddySprite: View {
     @State private var tickCount: Int = 0
 
     private let pixelFontName = "PressStart2P-Regular"
-    private let animTimer = Timer.publish(every: 0.14, on: .main, in: .common).autoconnect()
 
-    private func safeSprite(_ names: String...) -> String {
-        for name in names {
-            if NSImage(named: name) != nil {
-                return name
-            }
-        }
-        return "buddy_idle"
-    }
-
-    private var currentSpriteName: String {
-        let isBF = (persona == .bf)
-        if isDragging {
-            return isBF ? safeSprite("bf_surprised", "buddy_surprised") : safeSprite("buddy_surprised")
+    private var animationMode: String {
+        if isPowerPaused || isDragging || mood == .sit || mood == .sleepy {
+            return "paused"
         }
         if isWalking {
-            if walkFrame == 0 {
-                return isBF ? safeSprite("bf_walk1", "buddy_walk1") : safeSprite("buddy_walk1")
-            } else {
-                return isBF ? safeSprite("bf_walk2", "buddy_walk2") : safeSprite("buddy_walk2")
-            }
+            return "walking"
+        }
+        if mood == .dance {
+            return "dance"
+        }
+        if mood == .music {
+            return "music"
+        }
+        return "idle"
+    }
+
+    private var animationIntervalNanoseconds: UInt64 {
+        switch animationMode {
+        case "walking":
+            return 140_000_000
+        case "dance":
+            return 280_000_000
+        case "music":
+            return 560_000_000
+        default:
+            return 700_000_000
+        }
+    }
+
+    private var currentPoseKey: String {
+        if isDragging {
+            return "surprised"
+        }
+        if isWalking {
+            return walkFrame == 0 ? "walk1" : "walk2"
         }
         switch mood {
-        case .blush:
-            return isBF ? safeSprite("bf_blush", "Blush", "buddy_blush") : safeSprite("Blush", "buddy_blush")
-        case .kiss:
-            return isBF ? safeSprite("bf_kiss", "buddy_kiss") : safeSprite("buddy_kiss", "Blush")
-        case .sit:
-            return isBF ? safeSprite("bf_sit", "buddy_sit") : safeSprite("buddy_sit")
-        case .surprised:
-            return isBF ? safeSprite("bf_surprised", "buddy_surprised") : safeSprite("buddy_surprised")
-        case .music:
-            return isBF ? safeSprite("bf_music", "bf_idle", "buddy_idle") : safeSprite("buddy_music", "buddy_idle")
-        case .dance:
-            if danceFrame == 0 {
-                return isBF ? safeSprite("bf_dance1", "bf_walk1", "bf_idle") : safeSprite("buddy_dance1", "buddy_walk1", "buddy_idle")
-            } else {
-                return isBF ? safeSprite("bf_dance2", "bf_walk2", "bf_idle") : safeSprite("buddy_dance2", "buddy_walk2", "buddy_idle")
-            }
-        case .normal:
-            return isBF ? safeSprite("bf_idle", "buddy_idle") : "buddy_idle"
+        case .blush:     return "blush"
+        case .kiss:      return "kiss"
+        case .sit:       return "sit"
+        case .surprised: return "surprised"
+        case .music:     return "music"
+        case .dance:     return danceFrame == 0 ? "dance1" : "dance2"
+        case .thinking:  return "thinking"
+        case .writing:   return "writing"
+        case .call:      return "call"
+        case .coding:    return "coding"
+        case .reading:   return "reading"
+        case .celebrate: return "celebrate"
+        case .sleepy:    return "sleepy"
+        case .wave:      return "wave"
+        case .angry:     return "angry"
+        case .normal:    return "idle"
         }
+    }
+
+    private var resolvedSpriteImage: NSImage? {
+        packManager.image(persona: persona, pose: currentPoseKey).image
     }
 
     private var activeMetrics: SpritePadding {
-        SpriteMetrics.metrics(for: persona)
+        SpriteMetrics.metrics(for: persona, packID: packManager.activePackID)
     }
 
     private var effectiveSpriteSize: CGFloat {
-        CGFloat(spriteSize) * SpriteMetrics.scaleFactor(for: persona)
+        CGFloat(spriteSize) * SpriteMetrics.scaleFactor(for: persona, packID: packManager.activePackID)
     }
 
     private var pixelStepY: CGFloat {
@@ -199,13 +225,21 @@ struct AnimatedBuddySprite: View {
 
     private var moodBadgeText: String? {
         if isDragging { return "!" }
-        if mood == .sit { return "Zzz" }
         switch mood {
         case .blush, .kiss: return "♥"
         case .surprised:    return "!"
         case .sit:          return "Zzz"
         case .music:        return "♪"
         case .dance:        return "♫"
+        case .thinking:     return "..."
+        case .writing:      return "✎"
+        case .call:         return "☎"
+        case .coding:       return "</>"
+        case .reading:      return "≡"
+        case .celebrate:    return "★"
+        case .sleepy:       return "zZ"
+        case .wave:         return "Hi"
+        case .angry:        return "!"
         case .normal:       return nil
         }
     }
@@ -228,14 +262,16 @@ struct AnimatedBuddySprite: View {
             )
             .offset(y: shoeBottomOffsetY)
 
-            Image(currentSpriteName)
-                .interpolation(.none)
-                .resizable()
-                .scaledToFit()
-                .frame(width: effectiveSpriteSize, height: effectiveSpriteSize)
-                .rotationEffect(.degrees(strideLean))
-                .scaleEffect(x: facingLeft ? -1 : 1, y: 1)
-                .offset(y: pixelStepY)
+            if let spriteImage = resolvedSpriteImage {
+                Image(nsImage: spriteImage)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: effectiveSpriteSize, height: effectiveSpriteSize)
+                    .rotationEffect(.degrees(strideLean))
+                    .scaleEffect(x: facingLeft ? -1 : 1, y: 1)
+                    .offset(y: pixelStepY)
+            }
 
             if let badge = moodBadgeText {
                 Text(badge)
@@ -251,21 +287,37 @@ struct AnimatedBuddySprite: View {
                     )
             }
         }
-        .onReceive(animTimer) { _ in
-            tickCount += 1
-
-            if isWalking {
-                walkFrame = (walkFrame == 0) ? 1 : 0
-            } else {
+        .task(id: animationMode) {
+            if animationMode != "walking" {
                 walkFrame = 0
-                if mood == .dance && tickCount % 2 == 0 {
+            }
+            // Completely pause sprite redraws (0 Hz) when sitting, dragging, hidden, or display asleep.
+            guard animationMode != "paused" else {
+                return
+            }
+
+            let interval = animationIntervalNanoseconds
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: interval)
+                } catch {
+                    break
+                }
+                guard !Task.isCancelled else { break }
+
+                tickCount += 1
+                switch animationMode {
+                case "walking":
+                    walkFrame = (walkFrame == 0) ? 1 : 0
+                case "dance":
                     danceFrame = (danceFrame == 0) ? 1 : 0
-                }
-                if tickCount % 4 == 0 {
+                case "music":
                     idleFrame = (idleFrame == 0) ? 1 : 0
-                }
-                if !followCursor && !isDragging && mood == .normal && tickCount % 22 == 0 {
-                    facingLeft.toggle()
+                default:
+                    idleFrame = (idleFrame == 0) ? 1 : 0
+                    if !followCursor && !isDragging && mood == .normal && tickCount % 5 == 0 {
+                        facingLeft.toggle()
+                    }
                 }
             }
         }
@@ -274,12 +326,15 @@ struct AnimatedBuddySprite: View {
 
 struct BuddyView: View {
     @ObservedObject private var settings = BuddySettings.shared
+    @ObservedObject private var integrations = BuddyIntegrationsManager.shared
+    @ObservedObject private var packManager = SpritePackManager.shared
     @State private var message: String = ""
     @State private var showBubble: Bool = false
     @State private var facingLeft: Bool = false
     @State private var isWalking: Bool = false
     @State private var mood: BuddyMood = .normal
     @State private var isDragging: Bool = false
+    @State private var isPowerPaused: Bool = false
     @State private var resetTask: DispatchWorkItem?
 
     @State private var clickCount: Int = 0
@@ -351,6 +406,16 @@ struct BuddyView: View {
                 .offset(x: 0, y: thoughtBubblePullDown)
                 .transition(.scale(scale: 0.88, anchor: .bottom).combined(with: .opacity))
                 .zIndex(2)
+            } else if integrations.callState != .idle && !isDragging {
+                CallStatusPillView(
+                    label: integrations.activeCallLabel.isEmpty ? "On Call" : integrations.activeCallLabel,
+                    isRinging: integrations.callState == .ringing,
+                    theme: settings.bubbleTheme
+                )
+                .allowsHitTesting(false)
+                .offset(x: 0, y: thoughtBubblePullDown)
+                .transition(.scale(scale: 0.90, anchor: .bottom).combined(with: .opacity))
+                .zIndex(2)
             }
 
             AnimatedBuddySprite(
@@ -362,6 +427,7 @@ struct BuddyView: View {
                 isWalking: isWalking,
                 mood: mood,
                 showBubble: showBubble,
+                isPowerPaused: isPowerPaused,
                 facingLeft: $facingLeft
             )
             .frame(width: settings.spriteSize * 0.60, height: settings.spriteSize)
@@ -372,6 +438,13 @@ struct BuddyView: View {
             .contextMenu {
                 Toggle("Active Avatar (Text Replies)", isOn: $settings.activeAvatar)
                 Toggle("Follow Cursor", isOn: $settings.followCursor)
+                Menu("Reply Mode: \(settings.companionMode.rawValue)") {
+                    ForEach(CompanionMode.allCases) { mode in
+                        Button(mode.rawValue) {
+                            settings.companionMode = mode
+                        }
+                    }
+                }
                 Button("Hide / Summon (⌘⇧D)") {
                     NotificationCenter.default.post(name: .toggleBuddyVisibility, object: nil)
                 }
@@ -403,6 +476,14 @@ struct BuddyView: View {
                 Button("Trigger AI Reaction Now") {
                     NotificationCenter.default.post(name: .triggerAIReaction, object: nil)
                 }
+                if let otp = integrations.lastDetectedOTP {
+                    Button("Copy OTP (\(otp))") {
+                        integrations.copyLastOTPToPasteboard()
+                    }
+                }
+                Button("Check Apps Now") {
+                    integrations.refreshAll(force: true)
+                }
                 Button("Open \(settings.studioTitle)...") {
                     NotificationCenter.default.post(name: .openBuddySettings, object: nil)
                 }
@@ -413,6 +494,7 @@ struct BuddyView: View {
             }
         }
         .animation(.spring(response: 0.30, dampingFraction: 0.80), value: showBubble)
+        .animation(.spring(response: 0.25, dampingFraction: 0.82), value: integrations.callState)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, 10)
         .onReceive(NotificationCenter.default.publisher(for: .buddyDraggingChanged)) { notification in
@@ -444,6 +526,11 @@ struct BuddyView: View {
                 triggerTemporaryPose(.blush, text: newText, duration: 3.0)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .triggerAlertBubble)) { notification in
+            if let payload = notification.object as? BuddyAlertPayload {
+                triggerTemporaryPose(payload.mood, text: payload.text, duration: payload.duration)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .triggerExpressionOnly)) { notification in
             if let exprMood = notification.object as? BuddyMood {
                 triggerTemporaryPose(exprMood, text: nil, duration: 5.0)
@@ -455,6 +542,11 @@ struct BuddyView: View {
         .onReceive(NotificationCenter.default.publisher(for: .buddyDirectionChanged)) { notification in
             if let isLeft = notification.object as? Bool {
                 facingLeft = isLeft
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .buddyPowerStateChanged)) { notification in
+            if let paused = notification.object as? Bool {
+                isPowerPaused = paused
             }
         }
     }
@@ -537,6 +629,58 @@ struct ThoughtCloudView: View {
                 .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
                 .offset(x: 0)
         }
+    }
+}
+
+struct CallStatusPillView: View {
+    let label: String
+    let isRinging: Bool
+    let theme: BubbleTheme
+
+    private var surfaceFill: Color {
+        switch theme {
+        case .classicCream:
+            return Color(red: 0.99, green: 0.98, blue: 0.96).opacity(0.95)
+        case .darkTerminal:
+            return Color(red: 0.11, green: 0.11, blue: 0.13).opacity(0.94)
+        case .sakuraPink:
+            return Color(red: 1.0, green: 0.96, blue: 0.98).opacity(0.95)
+        }
+    }
+
+    private var labelColor: Color {
+        switch theme {
+        case .classicCream:
+            return Color(red: 0.13, green: 0.13, blue: 0.15)
+        case .darkTerminal:
+            return Color(red: 0.95, green: 0.96, blue: 0.98)
+        case .sakuraPink:
+            return Color(red: 0.34, green: 0.10, blue: 0.20)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(isRinging ? Color.orange : Color.green)
+                .frame(width: 7, height: 7)
+            Text(label)
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundColor(labelColor)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .background(
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay(Capsule().fill(surfaceFill))
+        )
+        .overlay(
+            Capsule()
+                .stroke((isRinging ? Color.orange : Color.green).opacity(0.55), lineWidth: 1.2)
+        )
+        .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 3)
     }
 }
 

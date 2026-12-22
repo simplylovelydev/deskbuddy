@@ -8,11 +8,12 @@ import FoundationModels
 struct DeskbuddyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @ObservedObject private var settings = BuddySettings.shared
+    @ObservedObject private var updater = AppUpdateManager.shared
 
     var body: some Scene {
         MenuBarExtra(settings.displayName, systemImage: "sparkles") {
             Toggle("Active Avatar (Text Replies)", isOn: $settings.activeAvatar)
-            Toggle("Global Screen Check (Every \(Int(settings.aiCheckInterval))s)", isOn: $settings.screenReactionsEnabled)
+            Toggle("React to Window Changes", isOn: $settings.screenReactionsEnabled)
             Toggle("Follow Cursor", isOn: $settings.followCursor)
             Button("Hide / Summon (⌘⇧D)") {
                 NotificationCenter.default.post(name: .toggleBuddyVisibility, object: nil)
@@ -24,6 +25,9 @@ struct DeskbuddyApp: App {
             }
             Button("Open Setup Guide...") {
                 NotificationCenter.default.post(name: .openBuddyOnboarding, object: nil)
+            }
+            Button(updater.hasUpdateAvailable ? "Install Update Available..." : "Check for Updates...") {
+                NotificationCenter.default.post(name: .checkForUpdates, object: nil)
             }
             Button("Trigger AI Reaction Now") {
                 NotificationCenter.default.post(name: .triggerAIReaction, object: nil)
@@ -39,17 +43,22 @@ struct DeskbuddyApp: App {
 extension Notification.Name {
     static let triggerBubble = Notification.Name("triggerBubble")
     static let triggerAmbientBubble = Notification.Name("triggerAmbientBubble")
+    static let triggerAlertBubble = Notification.Name("triggerAlertBubble")
     static let triggerExpressionOnly = Notification.Name("triggerExpressionOnly")
     static let hideBubble = Notification.Name("hideBubble")
     static let buddyDirectionChanged = Notification.Name("buddyDirectionChanged")
     static let buddyWalkingChanged = Notification.Name("buddyWalkingChanged")
     static let buddyMoodChanged = Notification.Name("buddyMoodChanged")
     static let buddyDraggingChanged = Notification.Name("buddyDraggingChanged")
+    static let musicStateChanged = Notification.Name("musicStateChanged")
     static let avatarInteracted = Notification.Name("avatarInteracted")
     static let openBuddySettings = Notification.Name("openBuddySettings")
     static let openBuddyOnboarding = Notification.Name("openBuddyOnboarding")
+    static let checkForUpdates = Notification.Name("checkForUpdates")
     static let triggerAIReaction = Notification.Name("triggerAIReaction")
     static let toggleBuddyVisibility = Notification.Name("toggleBuddyVisibility")
+    static let buddyPowerStateChanged = Notification.Name("buddyPowerStateChanged")
+    static let spritePackChanged = Notification.Name("spritePackChanged")
 }
 
 enum BuddyMood: String {
@@ -60,6 +69,16 @@ enum BuddyMood: String {
     case surprised
     case music
     case dance
+    // Optional extra expressions (auto-used if present in a sprite pack, otherwise adjusted with fallback poses)
+    case thinking
+    case writing
+    case call
+    case coding
+    case reading
+    case celebrate
+    case sleepy
+    case wave
+    case angry
 }
 
 @Generable
@@ -67,7 +86,7 @@ struct ScreenReactionOutput {
     @Guide(description: "The specific app, code, math problem, song, website, or task visible on screen")
     var detectedSubject: String
 
-    @Guide(description: "One word: blush, kiss, surprised, music (if listening to songs/Spotify/Apple Music/YouTube Music), or dance (if celebrating)")
+    @Guide(description: "One word: blush, kiss, surprised, music (if listening to songs), dance, celebrate (winning/milestones), thinking (puzzles/planning), coding (code/terminal/math), writing (notes/docs), reading (articles/mail/messages), sleepy (tired/late), wave (greeting), or angry (errors/frustration)")
     var expression: String
 
     @Guide(description: "One short, punchy comment (max 12 words). Give a genuine compliment or opinion; if code or math is on screen, give a quick brainstorm idea or logic tip. No emojis, no quotes.")
@@ -126,13 +145,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsWindow: NSWindow?
     var onboardingWindow: NSWindow?
     var loopTimer: Timer?
+    var screenChangeTimer: Timer?
 
     private var isBuddyHidden: Bool = false
+    private var isSystemSuspended: Bool = false
+    private var loopInterval: TimeInterval = 0
+    private var globalMouseMoveMonitor: Any?
+    private var lastHitBoxCheckTime: Date = .distantPast
     private var lastFacingLeft: Bool = false
     private var isWalking: Bool = false
     private var isSitting: Bool = false
     private var isListeningToMusic: Bool = false
     private var isGeneratingReaction: Bool = false
+
+    private var lastObservedWindowKey: String = ""
+    private var lastReactedWindowKey: String = ""
+    private var lastOCRSignatureWords: Set<String> = []
+    private var hasPendingScreenChange: Bool = false
+    private var appSwitchDebounceTask: DispatchWorkItem?
 
     private var lastMousePos: NSPoint = .zero
     private var lastMouseMoveTime: Date = Date()
@@ -176,7 +206,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         lastMousePos = NSEvent.mouseLocation
         lastMouseMoveTime = Date()
         lastAvatarActivityTime = Date()
-        lastReactionTime = Date()
+        lastReactionTime = .distantPast
         lastAmbientCheckInTime = Date()
 
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -185,6 +215,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if self?.handleBossKey(event) == true { return nil }
             return event
+        }
+        // Event-driven mouse tracking avoids 60 Hz polling when the pointer is idle.
+        globalMouseMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            self?.handlePointerMoved()
         }
 
         NotificationCenter.default.addObserver(forName: .avatarInteracted, object: nil, queue: .main) { [weak self] _ in
@@ -196,20 +230,95 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: .openBuddyOnboarding, object: nil, queue: .main) { [weak self] _ in
             self?.openOnboardingWindow()
         }
+        NotificationCenter.default.addObserver(forName: .checkForUpdates, object: nil, queue: .main) { [weak self] _ in
+            self?.openSettingsWindow()
+            Task { @MainActor in
+                await AppUpdateManager.shared.checkForUpdates(userInitiated: true)
+            }
+        }
         NotificationCenter.default.addObserver(forName: .triggerAIReaction, object: nil, queue: .main) { [weak self] _ in
-            self?.runMicroModelReaction()
+            self?.runMicroModelReaction(force: true)
         }
         NotificationCenter.default.addObserver(forName: .toggleBuddyVisibility, object: nil, queue: .main) { [weak self] _ in
             self?.toggleVisibility()
         }
+        NotificationCenter.default.addObserver(forName: .buddyDraggingChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.updateLoopCadence()
+        }
+        NotificationCenter.default.addObserver(forName: .musicStateChanged, object: nil, queue: .main) { [weak self] notification in
+            guard let self, let playing = notification.object as? Bool else { return }
+            self.isListeningToMusic = playing
+            if playing {
+                self.isSitting = false
+            }
+            self.updateLoopCadence()
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.applyPowerState()
+        }
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        wsCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self else { return }
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+               app.processIdentifier == myPID {
+                return
+            }
+            self.scheduleWindowChangeCheck(delay: 0.75)
+        }
+        wsCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.scheduleWindowChangeCheck(delay: 0.75)
+        }
+        wsCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = true
+            self?.applyPowerState()
+        }
+        wsCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = false
+            self?.applyPowerState()
+        }
+        wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = true
+            self?.applyPowerState()
+        }
+        wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = false
+            self?.applyPowerState()
+            Task { @MainActor in
+                await AppUpdateManager.shared.performDailyCheckIfDue()
+            }
+        }
+        wsCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = true
+            self?.applyPowerState()
+        }
+        wsCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isSystemSuspended = false
+            self?.applyPowerState()
+        }
+
+        BuddyIntegrationsManager.shared.start()
+        applyPowerState()
+        AppUpdateManager.shared.scheduleAutomaticCheckIfNeeded()
 
         if !BuddySettings.shared.hasCompletedOnboarding {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 self?.openOnboardingWindow()
             }
         }
-
-        startMainLoop()
     }
 
     @discardableResult
@@ -224,6 +333,51 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    private var isIdleSuspended: Bool {
+        isBuddyHidden || isSystemSuspended
+    }
+
+    private func applyPowerState() {
+        let suspended = isIdleSuspended
+        BuddyIntegrationsManager.shared.setSuspended(suspended)
+        NotificationCenter.default.post(name: .buddyPowerStateChanged, object: suspended)
+
+        if suspended {
+            loopTimer?.invalidate()
+            loopTimer = nil
+            loopInterval = 0
+            screenChangeTimer?.invalidate()
+            screenChangeTimer = nil
+            appSwitchDebounceTask?.cancel()
+            setWalking(false)
+            currentTarget = nil
+        } else {
+            startScreenChangeMonitor()
+            updateLoopCadence()
+        }
+    }
+
+    private func handlePointerMoved() {
+        guard !isIdleSuspended else { return }
+        let now = Date()
+        let mouse = NSEvent.mouseLocation
+
+        let mouseDelta = hypot(mouse.x - lastMousePos.x, mouse.y - lastMousePos.y)
+        if mouseDelta > 3.0 {
+            lastMousePos = mouse
+            lastMouseMoveTime = now
+        }
+
+        if now.timeIntervalSince(lastHitBoxCheckTime) >= 0.05 {
+            lastHitBoxCheckTime = now
+            updateHitBox(mouseLocation: mouse)
+        }
+
+        if BuddySettings.shared.followCursor && loopTimer == nil {
+            updateLoopCadence()
+        }
+    }
+
     func toggleVisibility() {
         isBuddyHidden.toggle()
         if isBuddyHidden {
@@ -231,7 +385,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             buddyWindow.orderFrontRegardless()
             registerAvatarActivity()
+            NotificationCenter.default.post(name: .triggerExpressionOnly, object: BuddyMood.wave)
         }
+        applyPowerState()
     }
 
     private func registerAvatarActivity() {
@@ -240,6 +396,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             isSitting = false
             NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.normal)
         }
+        updateLoopCadence()
     }
 
     private func updateHitBox(mouseLocation: NSPoint) {
@@ -268,109 +425,153 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func desiredLoopInterval() -> TimeInterval? {
+        guard !isIdleSuspended else { return nil }
+        if isWalking || buddyWindow.isActivelyDragging || currentTarget != nil {
+            return 1.0 / 60.0
+        }
+        if BuddySettings.shared.followCursor {
+            return ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.6 : 0.35
+        }
+        if !isSitting && !isListeningToMusic {
+            return 2.0
+        }
+        if !BuddySettings.shared.activeAvatar {
+            return 10.0
+        }
+        // Fully idle (sitting, no cursor follow, activeAvatar on): stop timer completely (0 Hz).
+        return nil
+    }
+
+    private func updateLoopCadence() {
+        let desired = desiredLoopInterval()
+        guard let interval = desired else {
+            if loopTimer != nil {
+                loopTimer?.invalidate()
+                loopTimer = nil
+                loopInterval = 0
+            }
+            return
+        }
+
+        if loopTimer != nil && abs(loopInterval - interval) < 0.001 {
+            return
+        }
+
+        loopTimer?.invalidate()
+        loopInterval = interval
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            self?.runMainLoopTick()
+        }
+        if interval >= 0.2 {
+            timer.tolerance = interval * 0.25
+        }
+        loopTimer = timer
+    }
+
     func startMainLoop() {
-        loopTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            guard let self = self, !self.isBuddyHidden else { return }
+        updateLoopCadence()
+    }
 
-            let mouse = NSEvent.mouseLocation
-            let now = Date()
+    private func runMainLoopTick() {
+        guard !isIdleSuspended else {
+            updateLoopCadence()
+            return
+        }
 
-            self.updateHitBox(mouseLocation: mouse)
+        let mouse = NSEvent.mouseLocation
+        let now = Date()
 
-            let mouseDelta = hypot(mouse.x - self.lastMousePos.x, mouse.y - self.lastMousePos.y)
-            if mouseDelta > 3.0 {
-                self.lastMousePos = mouse
-                self.lastMouseMoveTime = now
-            }
+        self.updateHitBox(mouseLocation: mouse)
 
-            let mouseIdleSeconds = now.timeIntervalSince(self.lastMouseMoveTime)
-            let avatarIdleSeconds = now.timeIntervalSince(self.lastAvatarActivityTime)
-            let sinceLastReaction = now.timeIntervalSince(self.lastReactionTime)
+        let mouseDelta = hypot(mouse.x - self.lastMousePos.x, mouse.y - self.lastMousePos.y)
+        if mouseDelta > 3.0 {
+            self.lastMousePos = mouse
+            self.lastMouseMoveTime = now
+        }
 
-            if avatarIdleSeconds >= 10.0 && !self.isSitting && !self.isWalking && !self.isListeningToMusic && !self.buddyWindow.isActivelyDragging {
-                self.isSitting = true
-                NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.sit)
-            }
+        let mouseIdleSeconds = now.timeIntervalSince(self.lastMouseMoveTime)
+        let avatarIdleSeconds = now.timeIntervalSince(self.lastAvatarActivityTime)
 
-            let interval = max(10.0, min(20.0, BuddySettings.shared.aiCheckInterval))
-            if BuddySettings.shared.screenReactionsEnabled &&
-                sinceLastReaction >= interval &&
-                !self.isGeneratingReaction &&
-                !self.isWalking {
-                self.lastReactionTime = now
-                self.runMicroModelReaction()
-            }
+        if avatarIdleSeconds >= 10.0 && !self.isSitting && !self.isWalking && !self.isListeningToMusic && !self.buddyWindow.isActivelyDragging {
+            self.isSitting = true
+            NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.sit)
+            self.updateLoopCadence()
+        }
 
-            if BuddySettings.shared.activeAvatar {
+        if BuddySettings.shared.activeAvatar {
+            self.lastAmbientCheckInTime = now
+        } else {
+            let ambientSeconds = Double(BuddySettings.shared.ambientCheckInMinutes) * 60.0
+            if now.timeIntervalSince(self.lastAmbientCheckInTime) >= ambientSeconds && !self.isWalking && !self.isListeningToMusic {
                 self.lastAmbientCheckInTime = now
-            } else {
-                let ambientSeconds = Double(BuddySettings.shared.ambientCheckInMinutes) * 60.0
-                if now.timeIntervalSince(self.lastAmbientCheckInTime) >= ambientSeconds && !self.isWalking && !self.isListeningToMusic {
-                    self.lastAmbientCheckInTime = now
-                    let line = self.ambientMessages.randomElement() ?? "Just checking in on you!"
-                    self.registerAvatarActivity()
-                    NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.blush)
-                    NotificationCenter.default.post(name: .triggerAmbientBubble, object: line)
-                }
-            }
-
-            guard BuddySettings.shared.followCursor else {
-                self.setWalking(false)
-                self.currentTarget = nil
-                return
-            }
-
-            if mouseIdleSeconds >= 0.75 {
-                let winFrame = self.buddyWindow.frame
-                let buddyCenterX = winFrame.midX
-                let horizontalOffset: CGFloat = (buddyCenterX < mouse.x) ? -185 : -95
-                let desiredTarget = NSPoint(x: mouse.x + horizontalOffset, y: mouse.y - 65)
-
-                let distFromCurrent = hypot(desiredTarget.x - winFrame.origin.x, desiredTarget.y - winFrame.origin.y)
-                if distFromCurrent > 40 && self.currentTarget == nil {
-                    self.currentTarget = desiredTarget
-                    self.walkTotalDistance = distFromCurrent
-                }
-            }
-
-            guard let target = self.currentTarget else {
-                self.setWalking(false)
-                return
-            }
-
-            let winFrame = self.buddyWindow.frame
-            let dx = target.x - winFrame.origin.x
-            let dy = target.y - winFrame.origin.y
-            let distance = hypot(dx, dy)
-
-            if distance > 3.0 {
-                self.setWalking(true)
+                let line = self.ambientMessages.randomElement() ?? "Just checking in on you!"
                 self.registerAvatarActivity()
-
-                let progress = self.walkTotalDistance > 0 ? max(0, min(1, 1.0 - (distance / self.walkTotalDistance))) : 0.5
-                let easeFactor = 0.45 + sin(progress * .pi) * 0.85
-                let baseSpeed = CGFloat(1.6 + BuddySettings.shared.followSpeed * 22.0)
-                let step = min(baseSpeed * easeFactor, distance)
-
-                let angle = atan2(dy, dx)
-                let curveOffset = cos(progress * .pi) * 1.1
-                let perpAngle = angle + (.pi / 2)
-
-                let nextX = winFrame.origin.x + cos(angle) * step + cos(perpAngle) * curveOffset
-                let nextY = winFrame.origin.y + sin(angle) * step + sin(perpAngle) * curveOffset
-                self.buddyWindow.setFrameOrigin(NSPoint(x: nextX, y: nextY))
-
-                if abs(dx) > 1.5 {
-                    let facingLeft = dx < 0
-                    if facingLeft != self.lastFacingLeft {
-                        self.lastFacingLeft = facingLeft
-                        NotificationCenter.default.post(name: .buddyDirectionChanged, object: facingLeft)
-                    }
-                }
-            } else {
-                self.currentTarget = nil
-                self.setWalking(false)
+                NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.blush)
+                NotificationCenter.default.post(name: .triggerAmbientBubble, object: line)
             }
+        }
+
+        guard BuddySettings.shared.followCursor else {
+            self.setWalking(false)
+            self.currentTarget = nil
+            self.updateLoopCadence()
+            return
+        }
+
+        if mouseIdleSeconds >= 0.75 {
+            let winFrame = self.buddyWindow.frame
+            let buddyCenterX = winFrame.midX
+            let horizontalOffset: CGFloat = (buddyCenterX < mouse.x) ? -185 : -95
+            let desiredTarget = NSPoint(x: mouse.x + horizontalOffset, y: mouse.y - 65)
+
+            let distFromCurrent = hypot(desiredTarget.x - winFrame.origin.x, desiredTarget.y - winFrame.origin.y)
+            if distFromCurrent > 40 && self.currentTarget == nil {
+                self.currentTarget = desiredTarget
+                self.walkTotalDistance = distFromCurrent
+                self.updateLoopCadence()
+            }
+        }
+
+        guard let target = self.currentTarget else {
+            self.setWalking(false)
+            self.updateLoopCadence()
+            return
+        }
+
+        let winFrame = self.buddyWindow.frame
+        let dx = target.x - winFrame.origin.x
+        let dy = target.y - winFrame.origin.y
+        let distance = hypot(dx, dy)
+
+        if distance > 3.0 {
+            self.setWalking(true)
+            self.registerAvatarActivity()
+
+            let progress = self.walkTotalDistance > 0 ? max(0, min(1, 1.0 - (distance / self.walkTotalDistance))) : 0.5
+            let easeFactor = 0.45 + sin(progress * .pi) * 0.85
+            let baseSpeed = CGFloat(1.6 + BuddySettings.shared.followSpeed * 22.0)
+            let step = min(baseSpeed * easeFactor, distance)
+
+            let angle = atan2(dy, dx)
+            let curveOffset = cos(progress * .pi) * 1.1
+            let perpAngle = angle + (.pi / 2)
+
+            let nextX = winFrame.origin.x + cos(angle) * step + cos(perpAngle) * curveOffset
+            let nextY = winFrame.origin.y + sin(angle) * step + sin(perpAngle) * curveOffset
+            self.buddyWindow.setFrameOrigin(NSPoint(x: nextX, y: nextY))
+
+            if abs(dx) > 1.5 {
+                let facingLeft = dx < 0
+                if facingLeft != self.lastFacingLeft {
+                    self.lastFacingLeft = facingLeft
+                    NotificationCenter.default.post(name: .buddyDirectionChanged, object: facingLeft)
+                }
+            }
+        } else {
+            self.currentTarget = nil
+            self.setWalking(false)
+            self.updateLoopCadence()
         }
     }
 
@@ -378,17 +579,130 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if walking != isWalking {
             isWalking = walking
             NotificationCenter.default.post(name: .buddyWalkingChanged, object: walking)
+            updateLoopCadence()
         }
     }
 
-    func runMicroModelReaction() {
-        guard !isGeneratingReaction, !isBuddyHidden else { return }
+    private func startScreenChangeMonitor() {
+        screenChangeTimer?.invalidate()
+        screenChangeTimer = nil
+
+        guard !isIdleSuspended,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+            return
+        }
+
+        // Lightweight metadata-only check (no screenshots, no GPU usage) to catch window/tab title changes.
+        let timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
+            self?.checkForWindowChange()
+        }
+        timer.tolerance = 1.0
+        screenChangeTimer = timer
+    }
+
+    private func scheduleWindowChangeCheck(delay: TimeInterval) {
+        appSwitchDebounceTask?.cancel()
+        let task = DispatchWorkItem { [weak self] in
+            self?.checkForWindowChange()
+        }
+        appSwitchDebounceTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
+    }
+
+    private func frontmostAppAndWindowInfo() -> (appName: String, windowID: Int, windowTitle: String) {
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let frontApp = NSWorkspace.shared.frontmostApplication
+        let activeAppName: String
+        let targetPID: pid_t?
+        if let front = frontApp, front.processIdentifier != myPID {
+            activeAppName = front.localizedName ?? "App"
+            targetPID = front.processIdentifier
+        } else {
+            let otherApp = NSWorkspace.shared.runningApplications.first(where: {
+                $0.processIdentifier != myPID && $0.activationPolicy == .regular && !$0.isHidden
+            })
+            activeAppName = otherApp?.localizedName ?? "Desktop"
+            targetPID = otherApp?.processIdentifier
+        }
+
+        var windowID = 0
+        var windowTitle = ""
+        if let pid = targetPID,
+           let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for info in list {
+                let ownerPID = (info[kCGWindowOwnerPID as String] as? pid_t) ?? -1
+                let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
+                if ownerPID == pid && layer == 0 {
+                    windowID = (info[kCGWindowNumber as String] as? Int) ?? 0
+                    windowTitle = (info[kCGWindowName as String] as? String) ?? ""
+                    break
+                }
+            }
+        }
+        return (activeAppName, windowID, windowTitle)
+    }
+
+    private func checkForWindowChange() {
+        guard !isIdleSuspended,
+              BuddySettings.shared.screenReactionsEnabled,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              !isGeneratingReaction else {
+            return
+        }
+
+        let info = frontmostAppAndWindowInfo()
+        let windowKey = "\(info.appName)|\(info.windowID)|\(info.windowTitle)"
+
+        if windowKey != lastObservedWindowKey {
+            lastObservedWindowKey = windowKey
+            if windowKey != lastReactedWindowKey {
+                hasPendingScreenChange = true
+            }
+        }
+
+        guard hasPendingScreenChange, !isWalking else { return }
+
+        let cooldown = max(3.0, min(20.0, BuddySettings.shared.aiCheckInterval))
+        guard Date().timeIntervalSince(lastReactionTime) >= cooldown else { return }
+
+        hasPendingScreenChange = false
+        lastReactedWindowKey = windowKey
+        runMicroModelReaction(force: false)
+    }
+
+    private func normalizedOCRWords(_ text: String) -> Set<String> {
+        let tokens = text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count >= 3 }
+        return Set(tokens)
+    }
+
+    private func isTechnicalContext(appName: String, ocrText: String) -> Bool {
+        let app = appName.lowercased()
+        let text = ocrText.lowercased()
+        let techApps = ["xcode", "visual studio", "code", "terminal", "iterm", "cursor", "intellij", "pycharm", "webstorm", "calculator", "matlab", "jupyter"]
+        if techApps.contains(where: { app.contains($0) }) {
+            return true
+        }
+        let techKeywords = [
+            "func ", "struct ", "class ", "import ", "let ", "var ", "def ", "return ", "const ",
+            "error:", "warning:", "exception", "stack trace", "git ", "swiftui", "python", "javascript",
+            "equation", "integral", "derivative", "matrix", "theorem", "solve for", "formula", "calculus",
+            "sin(", "cos(", "sqrt", "∑", "∫", "λ", "θ", "=="
+        ]
+        return techKeywords.contains(where: { text.contains($0) })
+    }
+
+    func runMicroModelReaction(force: Bool = false) {
+        guard !isGeneratingReaction, !isIdleSuspended else { return }
         isGeneratingReaction = true
         lastReactionTime = Date()
 
         let persona = BuddySettings.shared.persona
+        let mode = BuddySettings.shared.companionMode
         let activeName = BuddySettings.shared.displayName
         let previousReply = self.lastReactionMessage
+        let previousWords = self.lastOCRSignatureWords
 
         Task {
             defer {
@@ -404,69 +718,160 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
 
-            do {
-                let model = SystemLanguageModel.default
-                guard model.isAvailable else {
-                    await MainActor.run {
-                        self.presentReaction("Enable Apple Intelligence in Mac Settings!", mood: .surprised)
-                    }
+            // Always feed OCR text to call monitor so WhatsApp, FaceTime & Phone calls update live
+            await MainActor.run {
+                BuddyIntegrationsManager.shared.updateCallStatusFromScreen(
+                    appName: screenSummary.appName,
+                    ocrText: screenSummary.ocrText
+                )
+            }
+
+            // Ignore tiny non-substantive changes unless manually forced
+            let currentWords = normalizedOCRWords(screenSummary.ocrText)
+            if !force && !previousWords.isEmpty && !currentWords.isEmpty {
+                let unionCount = previousWords.union(currentWords).count
+                let overlapCount = previousWords.intersection(currentWords).count
+                let similarity = unionCount > 0 ? Double(overlapCount) / Double(unionCount) : 1.0
+                if similarity > 0.90 {
                     return
                 }
+            }
+            await MainActor.run {
+                self.lastOCRSignatureWords = currentWords
+            }
 
-                let personaRole = (persona == .bf)
-                    ? "You are \(activeName), a supportive, smart, chill boyfriend watching the user's Mac screen."
-                    : "You are \(activeName), a warm, smart, observant girlfriend watching the user's Mac screen."
-
-                let instructions = """
-                \(personaRole)
-                Your name is \(activeName).
-                Respond in ONE short, natural sentence (max 12 words) based on what is on screen right now:
-                - If you see MUSIC (Spotify, Apple Music, YouTube Music, playlists, songs playing): set expression to "music".
-                - If you see CODE (Xcode, VS Code, Terminal, Swift, Python, JS) or MATHS (equations, calculus, formulas, problems): give a quick, sharp brainstorm spark, edge-case reminder, or logic hint about it.
-                - For everything else (browsing, design, videos, chats, shopping): share a warm opinion or genuine compliment about what the user is looking at or working on.
-                - Only refer to yourself as \(activeName) or "I".
-                - Do NOT repeat your previous comment: "\(previousReply)"
-                - No emojis, no hashtags, no quotation marks.
-                """
-
-                let session = LanguageModelSession(instructions: instructions)
-                let prompt = """
-                Active App: \(screenSummary.appName)
-                Visible Text on Screen:
-                \(screenSummary.ocrText)
-                """
-
-                let result = try await session.respond(to: prompt, generating: ScreenReactionOutput.self)
-                let output = result.content
-
-                let mappedMood: BuddyMood
-                switch output.expression.lowercased() {
-                case "kiss":
-                    mappedMood = .kiss
-                case "surprised":
-                    mappedMood = .surprised
-                case "music":
-                    mappedMood = .music
-                case "dance":
-                    mappedMood = .dance
-                default:
-                    mappedMood = .blush
-                }
-
-                let cleanMsg = output.message
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .replacingOccurrences(of: "\"", with: "")
-
+            let model = SystemLanguageModel.default
+            guard model.isAvailable else {
                 await MainActor.run {
-                    self.lastReactionMessage = cleanMsg
-                    self.presentReaction(cleanMsg, mood: mappedMood)
+                    self.presentReaction("Enable Apple Intelligence in Mac Settings!", mood: .surprised)
+                }
+                return
+            }
+
+            let technical = isTechnicalContext(appName: screenSummary.appName, ocrText: screenSummary.ocrText)
+            let instructions = buildInstructions(
+                name: activeName,
+                persona: persona,
+                mode: mode,
+                isTechnical: technical,
+                previousReply: previousReply
+            )
+
+            let fullPrompt = """
+            Active App: \(screenSummary.appName)
+            Visible Text on Screen:
+            \(screenSummary.ocrText)
+            """
+
+            let output: ScreenReactionOutput
+            do {
+                let session = LanguageModelSession(instructions: instructions)
+                output = try await session.respond(to: fullPrompt, generating: ScreenReactionOutput.self).content
+            } catch LanguageModelError.guardrailViolation, LanguageModelError.refusal {
+                // Retry with only the active app name so flagged screen OCR text does not break reactions.
+                let fallbackPrompt = "Active App: \(screenSummary.appName)"
+                do {
+                    let fallbackSession = LanguageModelSession(instructions: instructions)
+                    output = try await fallbackSession.respond(to: fallbackPrompt, generating: ScreenReactionOutput.self).content
+                } catch {
+                    print("Deskbuddy AI skipped after guardrail fallback: \(error.localizedDescription)")
+                    return
                 }
             } catch {
-                await MainActor.run {
-                    self.presentReaction("AI Error: \(error.localizedDescription)", mood: .surprised)
-                }
+                print("Deskbuddy AI reaction failed: \(error.localizedDescription)")
+                return
+            }
+
+            let mappedMood: BuddyMood
+            switch output.expression.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) {
+            case "kiss":
+                mappedMood = .kiss
+            case "surprised":
+                mappedMood = .surprised
+            case "music":
+                mappedMood = .music
+            case "dance":
+                mappedMood = .dance
+            case "thinking", "think":
+                mappedMood = .thinking
+            case "writing", "write":
+                mappedMood = .writing
+            case "call", "phone":
+                mappedMood = .call
+            case "coding", "code":
+                mappedMood = .coding
+            case "reading", "read":
+                mappedMood = .reading
+            case "celebrate", "cheer":
+                mappedMood = .celebrate
+            case "sleepy", "tired":
+                mappedMood = .sleepy
+            case "wave", "hello":
+                mappedMood = .wave
+            case "angry", "pout":
+                mappedMood = .angry
+            default:
+                mappedMood = technical ? .coding : .blush
+            }
+
+            let cleanMsg = output.message
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\"", with: "")
+
+            await MainActor.run {
+                self.lastReactionMessage = cleanMsg
+                self.presentReaction(cleanMsg, mood: mappedMood)
             }
         }
+    }
+
+    private func buildInstructions(
+        name: String,
+        persona: BuddyPersona,
+        mode: CompanionMode,
+        isTechnical: Bool,
+        previousReply: String
+    ) -> String {
+        let taskRule: String
+        if isTechnical {
+            taskRule = """
+            The user is working on CODE or MATH right now. Give ONE sharp brainstorm idea, edge-case check, or next-step logic hint (max 12 words).
+            """
+        } else if mode == .helper {
+            taskRule = """
+            Give ONE simple, practical tip, shortcut idea, or concise observation about what is open (max 10 words). No flirting.
+            """
+        } else if persona == .gf {
+            taskRule = """
+            Give ONE very simple, short, playful, charmingly flirty and affectionate comment about what the user is doing (max 10 words). Keep it sweet, teasing, and tasteful (PG-13 romantic).
+            """
+        } else {
+            taskRule = """
+            Give ONE very simple, short, charming, lightly flirty and supportive comment about what the user is doing (max 10 words). Keep it warm and tasteful.
+            """
+        }
+
+        let roleDescription: String
+        switch mode {
+        case .helper:
+            roleDescription = "You are \(name), a crisp, practical Mac screen helper."
+        case .companion:
+            if persona == .gf {
+                roleDescription = "You are \(name), a playful, charmingly flirty, sweet, and smart girlfriend watching the user's Mac screen."
+            } else {
+                roleDescription = "You are \(name), a warm, charming, lightly flirty, and smart boyfriend watching the user's Mac screen."
+            }
+        }
+
+        return """
+        \(roleDescription)
+        Your name is \(name).
+        \(taskRule)
+        - If you see MUSIC (Spotify, Apple Music, YouTube Music, playlists, songs playing): set expression to "music".
+        - Only refer to yourself as \(name) or "I".
+        - Do NOT repeat your previous comment: "\(previousReply)"
+        - No emojis, no hashtags, no quotation marks.
+        """
     }
 
     @MainActor
@@ -565,7 +970,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.onboardingWindow = nil
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -595,7 +1000,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let settingsView = SettingsView()
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 680),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 700),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
