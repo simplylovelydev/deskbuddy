@@ -7,35 +7,10 @@ import FoundationModels
 @main
 struct DeskbuddyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @ObservedObject private var settings = BuddySettings.shared
-    @ObservedObject private var updater = AppUpdateManager.shared
 
     var body: some Scene {
-        MenuBarExtra(settings.displayName, systemImage: "sparkles") {
-            Toggle("Active Avatar (Text Replies)", isOn: $settings.activeAvatar)
-            Toggle("React to Window Changes", isOn: $settings.screenReactionsEnabled)
-            Toggle("Follow Cursor", isOn: $settings.followCursor)
-            Button("Hide / Summon (⌘⇧D)") {
-                NotificationCenter.default.post(name: .toggleBuddyVisibility, object: nil)
-            }
-            .keyboardShortcut("d", modifiers: [.command, .shift])
-            Divider()
-            Button("Open \(settings.studioTitle)...") {
-                NotificationCenter.default.post(name: .openBuddySettings, object: nil)
-            }
-            Button("Open Setup Guide...") {
-                NotificationCenter.default.post(name: .openBuddyOnboarding, object: nil)
-            }
-            Button(updater.hasUpdateAvailable ? "Install Update Available..." : "Check for Updates...") {
-                NotificationCenter.default.post(name: .checkForUpdates, object: nil)
-            }
-            Button("Trigger AI Reaction Now") {
-                NotificationCenter.default.post(name: .triggerAIReaction, object: nil)
-            }
-            Divider()
-            Button("Quit") {
-                NSApplication.shared.terminate(nil)
-            }
+        Settings {
+            EmptyView()
         }
     }
 }
@@ -138,7 +113,7 @@ class DraggableBuddyPanel: NSPanel {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static weak var shared: AppDelegate?
 
     var buddyWindow: DraggableBuddyPanel!
@@ -146,6 +121,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var onboardingWindow: NSWindow?
     var loopTimer: Timer?
     var screenChangeTimer: Timer?
+
+    private var statusItem: NSStatusItem?
+    private var activeAvatarMenuItem: NSMenuItem?
+    private var screenReactionsMenuItem: NSMenuItem?
+    private var followCursorMenuItem: NSMenuItem?
+    private var openStudioMenuItem: NSMenuItem?
+    private var updatesMenuItem: NSMenuItem?
 
     private var isBuddyHidden: Bool = false
     private var isSystemSuspended: Bool = false
@@ -182,6 +164,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
+        NSApp.setActivationPolicy(.accessory)
+        setupStatusItem()
 
         let contentView = BuddyView()
         let hostingView = NSHostingView(rootView: contentView)
@@ -956,8 +940,160 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return joinedText.isEmpty ? "Desktop wallpaper and widgets" : String(joinedText.prefix(750))
     }
 
+    // MARK: - Status Bar Menu (Full-Screen Safe AppKit NSStatusItem)
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = item.button {
+            let icon = NSImage(
+                systemSymbolName: "sparkles",
+                accessibilityDescription: BuddySettings.shared.displayName
+            )
+            icon?.isTemplate = true
+            button.image = icon
+            button.toolTip = BuddySettings.shared.displayName
+        }
+
+        let menu = NSMenu()
+        menu.delegate = self
+
+        let activeItem = NSMenuItem(
+            title: "Active Avatar (Text Replies)",
+            action: #selector(toggleActiveAvatar(_:)),
+            keyEquivalent: ""
+        )
+        activeItem.target = self
+        menu.addItem(activeItem)
+        activeAvatarMenuItem = activeItem
+
+        let reactionsItem = NSMenuItem(
+            title: "React to Window Changes",
+            action: #selector(toggleScreenReactions(_:)),
+            keyEquivalent: ""
+        )
+        reactionsItem.target = self
+        menu.addItem(reactionsItem)
+        screenReactionsMenuItem = reactionsItem
+
+        let followItem = NSMenuItem(
+            title: "Follow Cursor",
+            action: #selector(toggleFollowCursor(_:)),
+            keyEquivalent: ""
+        )
+        followItem.target = self
+        menu.addItem(followItem)
+        followCursorMenuItem = followItem
+
+        let visibilityItem = NSMenuItem(
+            title: "Hide / Summon (⌘⇧D)",
+            action: #selector(toggleBuddyVisibilityAction(_:)),
+            keyEquivalent: "d"
+        )
+        visibilityItem.keyEquivalentModifierMask = [.command, .shift]
+        visibilityItem.target = self
+        menu.addItem(visibilityItem)
+
+        menu.addItem(.separator())
+
+        let studioItem = NSMenuItem(
+            title: "Open \(BuddySettings.shared.studioTitle)...",
+            action: #selector(openStudioAction(_:)),
+            keyEquivalent: ""
+        )
+        studioItem.target = self
+        menu.addItem(studioItem)
+        openStudioMenuItem = studioItem
+
+        let onboardingItem = NSMenuItem(
+            title: "Open Setup Guide...",
+            action: #selector(openOnboardingAction(_:)),
+            keyEquivalent: ""
+        )
+        onboardingItem.target = self
+        menu.addItem(onboardingItem)
+
+        let updateItem = NSMenuItem(
+            title: "Check for Updates...",
+            action: #selector(checkForUpdatesAction(_:)),
+            keyEquivalent: ""
+        )
+        updateItem.target = self
+        menu.addItem(updateItem)
+        updatesMenuItem = updateItem
+
+        let reactItem = NSMenuItem(
+            title: "Trigger AI Reaction Now",
+            action: #selector(triggerAIReactionAction(_:)),
+            keyEquivalent: ""
+        )
+        reactItem.target = self
+        menu.addItem(reactItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: "Quit",
+            action: #selector(quitAction(_:)),
+            keyEquivalent: "q"
+        )
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        item.menu = menu
+        statusItem = item
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        let settings = BuddySettings.shared
+        statusItem?.button?.toolTip = settings.displayName
+        activeAvatarMenuItem?.state = settings.activeAvatar ? .on : .off
+        screenReactionsMenuItem?.state = settings.screenReactionsEnabled ? .on : .off
+        followCursorMenuItem?.state = settings.followCursor ? .on : .off
+        openStudioMenuItem?.title = "Open \(settings.studioTitle)..."
+        updatesMenuItem?.title = AppUpdateManager.shared.hasUpdateAvailable
+            ? "Install Update Available..."
+            : "Check for Updates..."
+    }
+
+    @objc private func toggleActiveAvatar(_ sender: Any?) {
+        BuddySettings.shared.activeAvatar.toggle()
+    }
+
+    @objc private func toggleScreenReactions(_ sender: Any?) {
+        BuddySettings.shared.screenReactionsEnabled.toggle()
+    }
+
+    @objc private func toggleFollowCursor(_ sender: Any?) {
+        BuddySettings.shared.followCursor.toggle()
+    }
+
+    @objc private func toggleBuddyVisibilityAction(_ sender: Any?) {
+        NotificationCenter.default.post(name: .toggleBuddyVisibility, object: nil)
+    }
+
+    @objc private func openStudioAction(_ sender: Any?) {
+        NotificationCenter.default.post(name: .openBuddySettings, object: nil)
+    }
+
+    @objc private func openOnboardingAction(_ sender: Any?) {
+        NotificationCenter.default.post(name: .openBuddyOnboarding, object: nil)
+    }
+
+    @objc private func checkForUpdatesAction(_ sender: Any?) {
+        NotificationCenter.default.post(name: .checkForUpdates, object: nil)
+    }
+
+    @objc private func triggerAIReactionAction(_ sender: Any?) {
+        NotificationCenter.default.post(name: .triggerAIReaction, object: nil)
+    }
+
+    @objc private func quitAction(_ sender: Any?) {
+        NSApplication.shared.terminate(nil)
+    }
+
     func openOnboardingWindow() {
         if let existing = onboardingWindow {
+            existing.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             existing.level = .floating
             existing.orderFrontRegardless()
             existing.makeKeyAndOrderFront(nil)
@@ -977,6 +1113,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         )
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.level = .floating
         window.center()
         window.isReleasedWhenClosed = false
@@ -991,6 +1128,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let title = BuddySettings.shared.studioTitle
         if let existing = settingsWindow {
             existing.title = title
+            existing.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             existing.level = .floating
             existing.orderFrontRegardless()
             existing.makeKeyAndOrderFront(nil)
@@ -1006,6 +1144,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             defer: false
         )
         window.title = title
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.level = .floating
         window.center()
         window.isReleasedWhenClosed = false
