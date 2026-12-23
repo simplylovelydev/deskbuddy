@@ -6,6 +6,7 @@ import FoundationModels
 
 private enum SettingsTab: String, CaseIterable, Identifiable {
     case general = "General"
+    case aiEngine = "AI Engine"
     case sprites = "Sprites"
     case permissions = "Permissions"
 
@@ -14,6 +15,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .general:     return "slider.horizontal.3"
+        case .aiEngine:    return "cpu"
         case .sprites:     return "paintpalette"
         case .permissions: return "checkmark.shield"
         }
@@ -56,6 +58,8 @@ struct SettingsView: View {
     @State private var selectedTab: SettingsTab = .general
     @State private var previewPose: String = "idle"
     @State private var permissionItems: [PermissionStatusItem] = []
+    @State private var showResetDataAlert: Bool = false
+    @State private var showUninstallAlert: Bool = false
     @Namespace private var tabNamespace
 
     private var previewSpriteImage: NSImage? {
@@ -146,8 +150,8 @@ struct SettingsView: View {
                         Spacer()
                     }
 
-                    // 3-Tab Switcher
-                    HStack(spacing: 6) {
+                    // 4-Tab Switcher
+                    HStack(spacing: 4) {
                         ForEach(SettingsTab.allCases) { tab in
                             let isSelected = (selectedTab == tab)
                             Button(action: {
@@ -158,12 +162,13 @@ struct SettingsView: View {
                                     refreshPermissionsStatus()
                                 }
                             }) {
-                                HStack(spacing: 6) {
+                                HStack(spacing: 5) {
                                     Image(systemName: tab.symbolName)
-                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .font(.system(size: 11, weight: .semibold))
                                         .scaleEffect(isSelected ? 1.06 : 1.0)
                                     Text(tab.rawValue)
-                                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                        .font(.system(size: 11.8, weight: isSelected ? .semibold : .medium))
+                                        .lineLimit(1)
                                     if tab == .general && updater.hasUpdateAvailable && !isSelected {
                                         Circle()
                                             .fill(Color.green)
@@ -201,6 +206,8 @@ struct SettingsView: View {
                         switch selectedTab {
                         case .general:
                             generalTabContent
+                        case .aiEngine:
+                            aiEngineTabContent
                         case .sprites:
                             spritesTabContent
                         case .permissions:
@@ -213,7 +220,27 @@ struct SettingsView: View {
                 }
             }
         }
-        .frame(width: 460, height: 700)
+        .frame(width: 490, height: 700)
+        .alert("Reset Setup & Local Data?", isPresented: $showResetDataAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Reset & Relaunch", role: .destructive) {
+                AppUninstaller.resetAllDataAndRelaunch()
+            }
+        } message: {
+            Text("This clears all preferences, custom sprite packs, and cached files, then relaunches Deskbuddy with the Setup Guide.")
+        }
+        .alert("Uninstall Deskbuddy?", isPresented: $showUninstallAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Uninstall Completely", role: .destructive) {
+                _ = AppUninstaller.uninstallCompletely()
+            }
+        } message: {
+            if AppUninstaller.canDeleteAppBundle() {
+                Text("This permanently removes Deskbuddy.app along with all preferences, custom sprite packs, caches, and saved state so reinstalling starts completely fresh.")
+            } else {
+                Text("This removes all Deskbuddy preferences, custom sprite packs, caches, and saved state, then quits. Drag Deskbuddy.app to the Trash manually if needed.")
+            }
+        }
         .onAppear {
             refreshPermissionsStatus()
         }
@@ -581,6 +608,9 @@ struct SettingsView: View {
         // GitHub Updates Card
         updatesCard
 
+        // Uninstall & Reset Card
+        uninstallCard
+
         Button(action: {
             NotificationCenter.default.post(name: .triggerAIReaction, object: nil)
         }) {
@@ -593,6 +623,189 @@ struct SettingsView: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    private var uninstallCard: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 11) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Uninstall & Reset")
+                        .font(.system(size: 13.5, weight: .bold))
+                    Text("Removes Deskbuddy preferences, sprite packs, caches & saved state so reinstalling shows the Setup Guide again.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    Button(action: {
+                        showResetDataAlert = true
+                    }) {
+                        Text("Reset Setup & Data")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(controlBackground)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        showUninstallAlert = true
+                    }) {
+                        Text("Uninstall Deskbuddy…")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Color.red.opacity(0.88))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: - AI Engine Tab
+
+    @ViewBuilder
+    private var aiEngineTabContent: some View {
+        let aiAvailable = SystemLanguageModel.default.isAvailable
+        #if arch(arm64)
+        let macArchLabel = "Apple Silicon (arm64)"
+        #else
+        let macArchLabel = "Intel Mac (x86_64)"
+        #endif
+
+        // Active Engine Card
+        settingsCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Active AI Engine")
+                            .font(.system(size: 13.5, weight: .bold))
+                        Text("Detected architecture: \(macArchLabel)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(aiAvailable ? "Active" : "Unavailable")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(aiAvailable ? .green : .orange)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background((aiAvailable ? Color.green : Color.orange).opacity(0.14))
+                        .clipShape(Capsule())
+                }
+
+                Divider()
+
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(aiAvailable ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Apple Intelligence (On-Device)")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(
+                            aiAvailable
+                                ? "Running privately on this Mac via FoundationModels — zero cloud API keys."
+                                : "Enable Apple Intelligence in System Settings on a supported Apple Silicon Mac."
+                        )
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                }
+
+                Button(action: {
+                    integrations.openAppleIntelligenceSettings()
+                }) {
+                    Text("Open Apple Intelligence Settings")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(controlBackground)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+
+        // Intel Macs Coming Soon Card
+        settingsCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Intel Macs")
+                            .font(.system(size: 13.5, weight: .bold))
+                        Text("Alternative AI engines for Macs without Apple Intelligence")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text("Coming Soon")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.blue)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.blue.opacity(0.14))
+                        .clipShape(Capsule())
+                }
+
+                Divider()
+
+                aiProviderRow(
+                    title: "Local Models (Ollama / LM Studio)",
+                    detail: "Run open-source models locally on Intel Macs with full privacy.",
+                    status: "Coming Soon"
+                )
+                aiProviderRow(
+                    title: "Custom API Endpoint",
+                    detail: "Connect your own OpenAI-compatible server or cloud API key.",
+                    status: "Coming Soon"
+                )
+                aiProviderRow(
+                    title: "Universal macOS Build",
+                    detail: "Ship arm64 + x86_64 builds together once Intel AI engines land.",
+                    status: "Planned"
+                )
+
+                Text("Intel Mac support is currently in development. Apple Silicon Macs continue to use fast, zero-cost on-device Apple Intelligence automatically.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func aiProviderRow(title: String, detail: String, status: String) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Circle()
+                .fill(Color.secondary.opacity(0.4))
+                .frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 6)
+            Text(status)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(controlBackground)
+                .clipShape(Capsule())
+        }
     }
 
     private var updatesCard: some View {

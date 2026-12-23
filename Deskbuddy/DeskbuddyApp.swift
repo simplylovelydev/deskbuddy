@@ -75,6 +75,12 @@ class DraggableBuddyPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    /// Allow the transparent thought-cloud area above the sprite to move past the menu bar
+    /// so the buddy can follow the cursor all the way to the top edge of the screen.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if !BuddySettings.shared.followCursor {
             switch event.type {
@@ -357,8 +363,51 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             updateHitBox(mouseLocation: mouse)
         }
 
-        if BuddySettings.shared.followCursor && loopTimer == nil {
-            updateLoopCadence()
+        if BuddySettings.shared.followCursor {
+            updateFollowTarget(for: mouse)
+            if loopTimer == nil || (currentTarget != nil && loopInterval > 0.05) {
+                updateLoopCadence()
+            }
+        }
+    }
+
+    private func updateFollowTarget(for mouse: NSPoint) {
+        let winFrame = self.buddyWindow.frame
+        let spriteSize = CGFloat(BuddySettings.shared.spriteSize)
+        let buddyCenterX = winFrame.midX
+        let horizontalOffset: CGFloat = (buddyCenterX < mouse.x) ? -185 : -95
+        let verticalOffset: CGFloat = -(spriteSize * 0.48)
+
+        var targetX = mouse.x + horizontalOffset
+        var targetY = mouse.y + verticalOffset
+
+        // Clamp the sprite itself (not the tall invisible thought-cloud area above it)
+        // to the active screen so the buddy can walk freely above the menu bar line.
+        let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
+        if let screenFrame = activeScreen?.frame {
+            let halfSpriteW = spriteSize * 0.30
+            let minOriginX = screenFrame.minX - (winFrame.width * 0.5) + halfSpriteW
+            let maxOriginX = screenFrame.maxX - (winFrame.width * 0.5) - halfSpriteW
+            let minOriginY = screenFrame.minY - 8
+            let maxOriginY = screenFrame.maxY - (spriteSize * 0.72)
+
+            targetX = max(minOriginX, min(maxOriginX, targetX))
+            targetY = max(minOriginY, min(maxOriginY, targetY))
+        }
+
+        let desiredTarget = NSPoint(x: targetX, y: targetY)
+        let distFromCurrent = hypot(desiredTarget.x - winFrame.origin.x, desiredTarget.y - winFrame.origin.y)
+
+        if distFromCurrent > 36 {
+            if let existing = self.currentTarget {
+                if hypot(desiredTarget.x - existing.x, desiredTarget.y - existing.y) > 18 {
+                    self.currentTarget = desiredTarget
+                    self.walkTotalDistance = distFromCurrent
+                }
+            } else {
+                self.currentTarget = desiredTarget
+                self.walkTotalDistance = distFromCurrent
+            }
         }
     }
 
@@ -475,7 +524,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.lastMouseMoveTime = now
         }
 
-        let mouseIdleSeconds = now.timeIntervalSince(self.lastMouseMoveTime)
         let avatarIdleSeconds = now.timeIntervalSince(self.lastAvatarActivityTime)
 
         if avatarIdleSeconds >= 10.0 && !self.isSitting && !self.isWalking && !self.isListeningToMusic && !self.buddyWindow.isActivelyDragging {
@@ -504,18 +552,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        if mouseIdleSeconds >= 0.75 {
-            let winFrame = self.buddyWindow.frame
-            let buddyCenterX = winFrame.midX
-            let horizontalOffset: CGFloat = (buddyCenterX < mouse.x) ? -185 : -95
-            let desiredTarget = NSPoint(x: mouse.x + horizontalOffset, y: mouse.y - 65)
-
-            let distFromCurrent = hypot(desiredTarget.x - winFrame.origin.x, desiredTarget.y - winFrame.origin.y)
-            if distFromCurrent > 40 && self.currentTarget == nil {
-                self.currentTarget = desiredTarget
-                self.walkTotalDistance = distFromCurrent
-                self.updateLoopCadence()
-            }
+        updateFollowTarget(for: mouse)
+        if self.currentTarget != nil && self.loopInterval > 0.05 {
+            self.updateLoopCadence()
         }
 
         guard let target = self.currentTarget else {
@@ -1141,7 +1180,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let settingsView = SettingsView()
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 700),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 700),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
