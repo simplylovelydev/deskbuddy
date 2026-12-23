@@ -26,6 +26,13 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 6. Insert marketplace rows into `marketplace_packs`, using `storage_path` for a Supabase file or `google_drive_url` for a Google Drive download link.
 7. Insert one SHA-256 hash of each buyer's unlock code into `marketplace_unlock_codes`.
 
+## Community Pack Moderation
+
+1. Create the admin account in Supabase Auth using `dineshmunagala670@gmail.com`.
+2. Set `ADMIN_EMAIL=dineshmunagala670@gmail.com` and `SUPABASE_SERVICE_ROLE_KEY` in Vercel.
+3. Open `/admin` and sign in with the Supabase Auth password.
+4. Approve or reject community submissions from the moderation dashboard.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

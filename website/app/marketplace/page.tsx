@@ -20,6 +20,51 @@ export default function MarketplacePage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showSubmit, setShowSubmit] = useState(false);
+  const [submissionBusy, setSubmissionBusy] = useState(false);
+  const [submissionMessage, setSubmissionMessage] = useState("");
+
+  async function toggleLike(slug: string) {
+    const response = await fetch("/api/marketplace/like", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug }),
+    });
+    if (!response.ok) return;
+    const result = await response.json();
+    setPacks((current) =>
+      current.map((pack) =>
+        pack.slug === slug
+          ? { ...pack, likes_count: result.likes_count ?? pack.likes_count }
+          : pack
+      )
+    );
+  }
+
+  async function submitPack(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmissionBusy(true);
+    setSubmissionMessage("");
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    try {
+      const response = await fetch("/api/marketplace/submissions", {
+        method: "POST",
+        body: data,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setSubmissionMessage(result.error || "Could not submit your pack.");
+        return;
+      }
+      setSubmissionMessage("Submitted successfully. It is waiting for admin approval.");
+      form.reset();
+    } catch {
+      setSubmissionMessage("Could not submit your pack.");
+    } finally {
+      setSubmissionBusy(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/marketplace/packs")
@@ -83,6 +128,13 @@ export default function MarketplacePage() {
           <p className="mx-auto mt-5 max-w-2xl text-sm sm:text-base text-[#285f6e]">
             Unlock custom packs with your purchase code, then import the downloaded folder or zip in Settings → Sprites.
           </p>
+          <button
+            type="button"
+            onClick={() => setShowSubmit(true)}
+            className="mt-5 rounded-xl border-2 border-[#145c6a] bg-[#f49bba] px-5 py-2.5 font-pixel text-[8px] text-[#0e3a4a] shadow-[4px_4px_0_#145c6a]"
+          >
+            SUBMIT YOUR SPRITE PACK
+          </button>
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -120,6 +172,18 @@ export default function MarketplacePage() {
               {skin.description && (
                 <p className="mt-2 font-mono-tech text-xs text-[#285f6e]">{skin.description}</p>
               )}
+              {skin.source === "community" && skin.author_name && (
+                <p className="mt-2 font-mono-tech text-[10px] font-bold text-[#2894a8]">
+                  BY {skin.author_name.toUpperCase()}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => toggleLike(skin.slug)}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#2894a8] bg-white px-3 py-2 font-pixel text-[8px] text-[#145c6a]"
+              >
+                ♥ {skin.likes_count ?? 0} LIKE
+              </button>
               {skin.status === "available" && (
                 <button
                   type="button"
@@ -152,6 +216,38 @@ export default function MarketplacePage() {
                 {busy ? "CHECKING..." : "VERIFY & DOWNLOAD"}
               </button>
             </div>
+          </div>
+        )}
+
+        {showSubmit && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#145c6a]/40 p-4">
+            <form
+              onSubmit={submitPack}
+              className="w-full max-w-lg rounded-2xl border-4 border-[#145c6a] bg-white p-6 shadow-[8px_8px_0_#c7f23a]"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-pixel text-xs text-[#145c6a]">SUBMIT A SPRITE PACK</h2>
+                <button type="button" onClick={() => setShowSubmit(false)} className="font-pixel text-xs text-[#145c6a]" aria-label="Close">X</button>
+              </div>
+              <div className="mt-5 space-y-3">
+                <input name="name" required maxLength={80} placeholder="Pack name" className="w-full rounded-xl border-2 border-[#145c6a] px-3 py-2.5 font-mono-tech text-xs" />
+                <input name="authorName" maxLength={80} placeholder="Creator name (optional)" className="w-full rounded-xl border-2 border-[#145c6a] px-3 py-2.5 font-mono-tech text-xs" />
+                <input name="authorEmail" type="email" maxLength={254} placeholder="Creator email (optional)" className="w-full rounded-xl border-2 border-[#145c6a] px-3 py-2.5 font-mono-tech text-xs" />
+                <textarea name="description" rows={3} maxLength={500} placeholder="Describe the pack" className="w-full resize-none rounded-xl border-2 border-[#145c6a] p-3 font-mono-tech text-xs" />
+                <label className="block font-pixel text-[8px] text-[#145c6a]">
+                  SPRITE PACK (.ZIP)
+                  <input name="pack" required type="file" accept=".zip" className="mt-2 block w-full font-mono-tech text-xs" />
+                </label>
+                <label className="block font-pixel text-[8px] text-[#145c6a]">
+                  PREVIEW IMAGE (OPTIONAL)
+                  <input name="preview" type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 block w-full font-mono-tech text-xs" />
+                </label>
+              </div>
+              {submissionMessage && <p className="mt-3 font-mono-tech text-xs text-[#285f6e]">{submissionMessage}</p>}
+              <button type="submit" disabled={submissionBusy} className="mt-5 w-full rounded-xl border-2 border-[#145c6a] bg-[#c7f23a] px-4 py-3 font-pixel text-[9px] text-[#145c6a] disabled:opacity-50">
+                {submissionBusy ? "UPLOADING..." : "SUBMIT FOR REVIEW"}
+              </button>
+            </form>
           </div>
         )}
 

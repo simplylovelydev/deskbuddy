@@ -59,12 +59,17 @@ export async function POST(request: NextRequest) {
   }
 
   if (pack.storage_path) {
-    const { data, error } = await supabase.storage
-      .from("sprite-packs")
-      .createSignedUrl(pack.storage_path, 3600);
+    const buckets = pack.storage_path.startsWith("community-packs/")
+      ? ["community-packs", "sprite-packs"]
+      : ["sprite-packs", "community-packs"];
+    for (const bucket of buckets) {
+      const { data, error } = await supabase.storage
+        .from(bucket)
+        .createSignedUrl(pack.storage_path, 3600);
 
-    if (!error && data?.signedUrl) {
-      return NextResponse.json({ url: data.signedUrl, source: "supabase" });
+      if (!error && data?.signedUrl) {
+        return NextResponse.json({ url: data.signedUrl, source: "supabase" });
+      }
     }
   }
 

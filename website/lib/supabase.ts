@@ -10,6 +10,9 @@ export type MarketplacePack = {
   storage_path: string | null;
   google_drive_url: string | null;
   status: "available" | "coming_soon";
+  likes_count?: number;
+  source?: "official" | "community";
+  author_name?: string | null;
 };
 
 export function getSupabaseServerClient(): SupabaseClient | null {
