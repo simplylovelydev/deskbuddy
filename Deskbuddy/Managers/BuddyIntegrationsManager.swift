@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import ApplicationServices
 import Combine
 import EventKit
 import CoreAudio
@@ -102,7 +103,7 @@ final class BuddyIntegrationsManager: ObservableObject {
 
     // MARK: - Lifecycle
 
-    func start() {
+    func start(promptIfNotDetermined: Bool = false) {
         guard !isStarted else { return }
         isStarted = true
 
@@ -113,12 +114,29 @@ final class BuddyIntegrationsManager: ObservableObject {
         observePowerStateChanges()
 
         Task {
-            await requestAllEnabledPermissions()
+            if promptIfNotDetermined {
+                await requestAllEnabledPermissions()
+            }
             refreshAll(force: true)
             scheduleBackgroundTimers()
             updateCallMonitorTimer()
             updatePowerStateLabel()
         }
+    }
+
+    /// Checks Automation (Apple Events) consent without triggering a macOS popup
+    /// unless `allowPrompt` is true. Prevents repeated prompts on every relaunch.
+    private func canAutomate(bundleID: String, allowPrompt: Bool) -> Bool {
+        if allowPrompt { return true }
+        guard let running = NSWorkspace.shared.runningApplications.first(where: {
+            $0.bundleIdentifier?.caseInsensitiveCompare(bundleID) == .orderedSame
+        }), let exactID = running.bundleIdentifier else {
+            return false
+        }
+        let target = NSAppleEventDescriptor(bundleIdentifier: exactID)
+        guard let aeDesc = target.aeDesc else { return false }
+        let status = AEDeterminePermissionToAutomateTarget(aeDesc, typeWildCard, typeWildCard, false)
+        return status == noErr
     }
 
     func setSuspended(_ suspended: Bool) {
@@ -300,7 +318,7 @@ final class BuddyIntegrationsManager: ObservableObject {
         }
 
         if settings.musicLinkEnabled {
-            syncMusicPlaybackStateViaScript()
+            syncMusicPlaybackStateViaScript(allowPrompt: true)
         } else {
             musicPlayerStates.removeAll()
             activeMusicApp = ""
@@ -309,7 +327,7 @@ final class BuddyIntegrationsManager: ObservableObject {
         }
 
         if settings.mailOTPEnabled {
-            checkMailInbox(forceSeedAlert: false)
+            checkMailInbox(forceSeedAlert: false, allowPrompt: true)
         } else {
             lastMailCheckStatus = "Disabled"
         }
@@ -322,7 +340,7 @@ final class BuddyIntegrationsManager: ObservableObject {
         }
 
         if settings.notesLinkEnabled {
-            checkLatestNote()
+            checkLatestNote(allowPrompt: true)
         } else {
             notesStatus = "Disabled"
         }
@@ -801,7 +819,7 @@ final class BuddyIntegrationsManager: ObservableObject {
         }
     }
 
-    private func syncMusicPlaybackStateViaScript() {
+    private func syncMusicPlaybackStateViaScript(allowPrompt: Bool = false) {
         guard BuddySettings.shared.musicLinkEnabled else {
             musicPlayerStates.removeAll()
             activeMusicApp = ""
@@ -825,7 +843,7 @@ final class BuddyIntegrationsManager: ObservableObject {
             return
         }
 
-        if musicRunning {
+        if musicRunning && canAutomate(bundleID: Self.appleMusicBundleID, allowPrompt: allowPrompt) {
             let musicScript = """
             tell application "Music"
                 if player state is playing then
@@ -853,9 +871,12 @@ final class BuddyIntegrationsManager: ObservableObject {
                     }
                 }
             }
+        } else if musicRunning {
+            musicPlayerStates["Apple Music"] = (false, "", "", "Allow Automation for Music")
+            recomputeMusicState(triggerAlertForSource: nil)
         }
 
-        if spotifyRunning {
+        if spotifyRunning && canAutomate(bundleID: Self.spotifyBundleID, allowPrompt: allowPrompt) {
             let spotifyScript = """
             tell application "Spotify"
                 if player state is playing then
@@ -883,6 +904,9 @@ final class BuddyIntegrationsManager: ObservableObject {
                     }
                 }
             }
+        } else if spotifyRunning {
+            musicPlayerStates["Spotify"] = (false, "", "", "Allow Automation for Spotify")
+            recomputeMusicState(triggerAlertForSource: nil)
         }
     }
 
@@ -967,10 +991,14 @@ final class BuddyIntegrationsManager: ObservableObject {
 
     // MARK: - Mail App & OTP Detection (AppleScript Automation)
 
-    private func checkMailInbox(forceSeedAlert: Bool) {
+    private func checkMailInbox(forceSeedAlert: Bool, allowPrompt: Bool = false) {
         guard !isCheckingMail else { return }
         guard isAppRunning(bundleID: "com.apple.Mail") else {
             lastMailCheckStatus = "Mail app not running"
+            return
+        }
+        guard canAutomate(bundleID: "com.apple.Mail", allowPrompt: allowPrompt) else {
+            lastMailCheckStatus = "Allow Automation for Mail"
             return
         }
 
@@ -1491,10 +1519,14 @@ final class BuddyIntegrationsManager: ObservableObject {
 
     // MARK: - Notes App (AppleScript Automation)
 
-    private func checkLatestNote() {
+    private func checkLatestNote(allowPrompt: Bool = false) {
         guard !isCheckingNotes else { return }
         guard isAppRunning(bundleID: "com.apple.Notes") else {
             notesStatus = "Notes app not running"
+            return
+        }
+        guard canAutomate(bundleID: "com.apple.Notes", allowPrompt: allowPrompt) else {
+            notesStatus = "Allow Automation for Notes"
             return
         }
 

@@ -300,7 +300,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.applyPowerState()
         }
 
-        BuddyIntegrationsManager.shared.start()
+        if BuddySettings.shared.hasCompletedOnboarding {
+            BuddyIntegrationsManager.shared.start(promptIfNotDetermined: false)
+        }
         applyPowerState()
         AppUpdateManager.shared.scheduleAutomaticCheckIfNeeded()
 
@@ -308,6 +310,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 self?.openOnboardingWindow()
             }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.offerMoveToApplicationsIfNeeded()
         }
     }
 
@@ -929,6 +935,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func captureVisibleScreenContext() async -> (appName: String, ocrText: String)? {
+        // Never call SCShareableContent unless Screen Recording permission is already granted,
+        // otherwise macOS can re-prompt on launch or every window switch.
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+
         let myPID = ProcessInfo.processInfo.processIdentifier
         let frontApp = NSWorkspace.shared.frontmostApplication
         let activeAppName: String
@@ -1146,6 +1156,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let view = OnboardingView { [weak self] in
             self?.onboardingWindow?.close()
             self?.onboardingWindow = nil
+            BuddyIntegrationsManager.shared.start(promptIfNotDetermined: false)
         }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
@@ -1195,5 +1206,139 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         self.settingsWindow = window
+    }
+
+    // MARK: - Move to Applications (Prevents App Translocation & Repeated TCC Prompts)
+
+    private func offerMoveToApplicationsIfNeeded() {
+        let bundleURL = Bundle.main.bundleURL.standardizedFileURL
+        let path = bundleURL.path
+        guard bundleURL.pathExtension.lowercased() == "app" else { return }
+        if path.contains("/DerivedData/") || path.hasPrefix("/Applications/") {
+            return
+        }
+
+        let isTranslocated = path.contains("/AppTranslocation/")
+        let isFromVolume = path.hasPrefix("/Volumes/")
+        let isQuarantined = path.withCString { cPath in
+            getxattr(cPath, "com.apple.quarantine", nil, 0, 0, 0) > 0
+        }
+
+        guard isTranslocated || isFromVolume || isQuarantined else { return }
+
+        let applicationsDir = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        let targetAppURL = applicationsDir.appendingPathComponent("Deskbuddy.app", isDirectory: true)
+        let canWriteApplications = FileManager.default.isWritableFile(atPath: applicationsDir.path)
+
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "Move Deskbuddy to Applications?"
+        if canWriteApplications {
+            alert.informativeText = "Deskbuddy is running from a temporary, disk image, or quarantined location. macOS can reset privacy permissions every time you reopen it from here.\n\nMove Deskbuddy to /Applications to remember your permissions and enable automatic updates."
+            alert.addButton(withTitle: "Move to Applications & Relaunch")
+            alert.addButton(withTitle: "Not Now")
+        } else {
+            alert.informativeText = "Deskbuddy is running from a temporary, disk image, or quarantined location. Drag Deskbuddy.app into /Applications so macOS remembers your permissions and automatic updates work."
+            alert.addButton(withTitle: "OK")
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        guard canWriteApplications && response == .alertFirstButtonReturn else { return }
+
+        moveBundleToApplicationsAndRelaunch(sourceURL: bundleURL, targetURL: targetAppURL)
+    }
+
+    private func moveBundleToApplicationsAndRelaunch(sourceURL: URL, targetURL: URL) {
+        let fm = FileManager.default
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let parentDir = targetURL.deletingLastPathComponent()
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("DeskbuddyMove-\(UUID().uuidString)", isDirectory: true)
+        let stagedURL = parentDir.appendingPathComponent(".Deskbuddy-move-\(UUID().uuidString).app", isDirectory: true)
+        let backupURL = parentDir.appendingPathComponent(".Deskbuddy-backup-\(UUID().uuidString).app", isDirectory: true)
+        let scriptURL = tempDir.appendingPathComponent("move_app.sh")
+
+        let script = """
+        #!/bin/sh
+        PID="$1"
+        SOURCE="$2"
+        STAGED="$3"
+        TARGET="$4"
+        BACKUP="$5"
+        TEMPDIR="$6"
+
+        TRIES=0
+        while kill -0 "$PID" 2>/dev/null; do
+            sleep 0.15
+            TRIES=$((TRIES + 1))
+            if [ "$TRIES" -ge 80 ]; then
+                break
+            fi
+        done
+
+        if ! /usr/bin/ditto "$SOURCE" "$STAGED" >/dev/null 2>&1; then
+            /bin/rm -rf "$STAGED" "$TEMPDIR"
+            /usr/bin/open -n "$SOURCE" >/dev/null 2>&1 || true
+            exit 1
+        fi
+
+        /usr/bin/xattr -dr com.apple.quarantine "$STAGED" >/dev/null 2>&1 || true
+
+        if [ -d "$TARGET" ]; then
+            if ! /bin/mv "$TARGET" "$BACKUP" >/dev/null 2>&1; then
+                /bin/rm -rf "$STAGED" "$TEMPDIR"
+                /usr/bin/open -n "$SOURCE" >/dev/null 2>&1 || true
+                exit 1
+            fi
+        fi
+
+        if ! /bin/mv "$STAGED" "$TARGET" >/dev/null 2>&1; then
+            if [ -d "$BACKUP" ]; then
+                /bin/mv "$BACKUP" "$TARGET" >/dev/null 2>&1 || true
+            fi
+            /bin/rm -rf "$TEMPDIR"
+            /usr/bin/open -n "$SOURCE" >/dev/null 2>&1 || true
+            exit 1
+        fi
+
+        /usr/bin/xattr -dr com.apple.quarantine "$TARGET" >/dev/null 2>&1 || true
+        /bin/rm -rf "$BACKUP" "$TEMPDIR"
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true
+        sleep 0.25
+        /usr/bin/open -n "$TARGET" >/dev/null 2>&1 || /usr/bin/open "$TARGET" >/dev/null 2>&1 || true
+        """
+
+        do {
+            try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+            let launcher = Process()
+            launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+            launcher.arguments = [
+                "-c",
+                "nohup /bin/sh \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" \"$7\" </dev/null >/dev/null 2>&1 &",
+                "deskbuddy-move-launcher",
+                scriptURL.path,
+                String(pid),
+                sourceURL.path,
+                stagedURL.path,
+                targetURL.path,
+                backupURL.path,
+                tempDir.path
+            ]
+            try launcher.run()
+            launcher.waitUntilExit()
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                NSApplication.shared.terminate(nil)
+            }
+        } catch {
+            let errAlert = NSAlert()
+            errAlert.alertStyle = .warning
+            errAlert.messageText = "Could Not Move Deskbuddy"
+            errAlert.informativeText = "Please drag Deskbuddy.app into /Applications manually."
+            errAlert.runModal()
+        }
     }
 }
