@@ -111,6 +111,9 @@ export default function AdminPage() {
           <form onSubmit={login} className="mx-auto max-w-md rounded-2xl border-4 border-[#145c6a] bg-white p-6 shadow-[8px_8px_0_#c7f23a]">
             <p className="font-pixel text-[9px] text-[#2894a8]">DESKBUDDY ADMIN</p>
             <h1 className="mt-3 font-pixel text-xl text-[#145c6a]">MARKETPLACE LOGIN</h1>
+            <div className="mt-4 rounded-xl border-2 border-[#2894a8] bg-[#e8f5f8] px-3 py-2.5 font-mono-tech text-xs text-[#145c6a]">
+              Admin email: dineshmunagala670@gmail.com
+            </div>
             <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Admin email" className="mt-5 w-full rounded-xl border-2 border-[#145c6a] px-3 py-3 font-mono-tech text-xs" />
             <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" required placeholder="Password" className="mt-3 w-full rounded-xl border-2 border-[#145c6a] px-3 py-3 font-mono-tech text-xs" />
             {message && <p className="mt-3 font-mono-tech text-xs text-red-700">{message}</p>}

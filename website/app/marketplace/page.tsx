@@ -131,9 +131,10 @@ export default function MarketplacePage() {
           <button
             type="button"
             onClick={() => setShowSubmit(true)}
-            className="mt-5 rounded-xl border-2 border-[#145c6a] bg-[#f49bba] px-5 py-2.5 font-pixel text-[8px] text-[#0e3a4a] shadow-[4px_4px_0_#145c6a]"
+            className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#145c6a] bg-[#f49bba] px-6 py-3 font-pixel text-[9px] text-[#0e3a4a] shadow-[4px_4px_0_#145c6a] transition hover:-translate-y-0.5 hover:bg-[#ffc1d4]"
           >
-            SUBMIT YOUR SPRITE PACK
+            <span aria-hidden="true">⬆</span>
+            UPLOAD YOUR SPRITE PACK
           </button>
         </div>
 

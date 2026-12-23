@@ -67,6 +67,12 @@ export function SiteHeader({ active = "home" }: SiteHeaderProps) {
           >
             Support
           </Link>
+          <Link
+            href="/admin"
+            className="rounded border-2 border-[#c7f23a] px-2 py-1 text-[#c7f23a] transition hover:bg-[#c7f23a] hover:text-[#145c6a]"
+          >
+            Admin
+          </Link>
         </nav>
 
         {/* Mobile Hamburger Button */}
@@ -124,6 +130,13 @@ export function SiteHeader({ active = "home" }: SiteHeaderProps) {
             }`}
           >
             Support
+          </Link>
+          <Link
+            href="/admin"
+            onClick={() => setMenuOpen(false)}
+            className="py-1 text-[#c7f23a]"
+          >
+            Admin
           </Link>
         </nav>
       )}
