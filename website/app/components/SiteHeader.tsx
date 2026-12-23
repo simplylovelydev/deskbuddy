@@ -46,7 +46,7 @@ export function SiteHeader({ active = "home" }: SiteHeaderProps) {
           >
             <span>Marketplace</span>
             <span className="rounded bg-[#c7f23a] px-1.5 py-0.5 font-pixel text-[8px] text-[#145c6a]">
-              SOON
+              NEW
             </span>
           </Link>
           <a
@@ -102,7 +102,7 @@ export function SiteHeader({ active = "home" }: SiteHeaderProps) {
           >
             <span>Marketplace</span>
             <span className="rounded bg-[#c7f23a] px-1.5 py-0.5 font-pixel text-[8px] text-[#145c6a]">
-              SOON
+              NEW
             </span>
           </Link>
           <a

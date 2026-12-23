@@ -30,9 +30,9 @@ const FEATURES = [
   },
   {
     code: "05 // STUDIO",
-    title: "3-Step Setup & <Name>'s Studio",
+    title: "5-Step Setup & <Name>'s Studio",
     detail:
-      "Clean Apple-style onboarding, personalized studio settings, and a global screen check interval slider ranging from 10s to 20s.",
+      "Clean Apple-style onboarding for your companion, name, reply mode, cloud theme, and optional sprite pack.",
   },
   {
     code: "06 // BOSS KEY",
@@ -57,10 +57,10 @@ export default function HomePage() {
           {/* Action Row */}
           <div className="relative z-20 mt-6 flex flex-wrap items-center justify-center gap-3">
             <a
-              href="https://github.com/simplylovelydev/deskbuddy/releases/download/v1.0.0/Deskbuddy-v1.0.0.dmg"
+              href="https://github.com/simplylovelydev/deskbuddy/releases/latest"
               className="rounded-xl border-2 border-[#145c6a] bg-[#c7f23a] px-6 py-3 font-pixel text-[10px] text-[#145c6a] transition hover:bg-[#d8ff5c]"
             >
-              DOWNLOAD v1.0.0 (.DMG)
+              DOWNLOAD LATEST (.DMG)
             </a>
 
             <Link
@@ -135,7 +135,7 @@ export default function HomePage() {
         <section className="relative z-20 mt-14 rounded-2xl border-4 border-[#c7f23a] bg-[#2894a8] p-6 text-white sm:p-10">
           <p className="font-pixel text-[10px] text-[#c7f23a]">QUICK INSTALL</p>
           <h2 className="mt-3 font-pixel text-xl sm:text-2xl text-white">
-            SETUP IN 3 STEPS
+            SETUP IN 5 STEPS
           </h2>
 
           <div className="mt-8 grid gap-5 md:grid-cols-3">
@@ -143,7 +143,7 @@ export default function HomePage() {
               {
                 step: "01",
                 title: "Mount DMG & Drag",
-                desc: "Open Deskbuddy-v1.0.0.dmg and drag Deskbuddy.app into Applications.",
+                desc: "Download the latest release and drag Deskbuddy.app into Applications.",
               },
               {
                 step: "02",
@@ -152,8 +152,18 @@ export default function HomePage() {
               },
               {
                 step: "03",
-                title: "Allow Screen Access",
-                desc: "Enable Screen & System Audio Recording in System Settings → Privacy & Security.",
+                title: "Choose Your Buddy",
+                desc: "Pick your companion, name, reply mode, and cloud theme.",
+              },
+              {
+                step: "04",
+                title: "Add a Sprite Pack",
+                desc: "Use a built-in sprite set or import an optional custom pack.",
+              },
+              {
+                step: "05",
+                title: "Grant Permissions",
+                desc: "Choose only the macOS permissions you want Deskbuddy to use.",
               },
             ].map((item) => (
               <div

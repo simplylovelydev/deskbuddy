@@ -1,16 +1,73 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SiteHeader } from "../components/SiteHeader";
+import type { MarketplacePack } from "@/lib/supabase";
 
-const UPCOMING_SKINS = [
-  { name: "NOCTURNE RUNNER", pack: "PACK 01", sprite: "/sprites/walk1.png" },
-  { name: "SYNTH GROOVE", pack: "PACK 02", sprite: "/sprites/dance.png" },
-  { name: "LO-FI DESK LOUNGE", pack: "PACK 03", sprite: "/sprites/sit.png" },
-  { name: "ARCADE BOY", pack: "PACK 04", sprite: "/sprites/bf/idle.png" },
-  { name: "SOUNDWAVE STUDIO", pack: "PACK 05", sprite: "/sprites/bf/music.png" },
-  { name: "COMMUNITY PACKS", pack: "PACK 06", sprite: "/sprites/surprised.png" },
+const FALLBACK_PACKS: MarketplacePack[] = [
+  { slug: "nocturne-runner", name: "NOCTURNE RUNNER", description: "A neon-night pixel collection.", pack_number: 1, price_inr: 149, preview_image: "/sprites/walk1.png", storage_path: null, google_drive_url: null, status: "coming_soon" },
+  { slug: "synth-groove", name: "SYNTH GROOVE", description: "Music and dance sprites for the night shift.", pack_number: 2, price_inr: 149, preview_image: "/sprites/dance.png", storage_path: null, google_drive_url: null, status: "coming_soon" },
+  { slug: "lo-fi-desk-lounge", name: "LO-FI DESK LOUNGE", description: "A calm companion for focused desk sessions.", pack_number: 3, price_inr: 149, preview_image: "/sprites/sit.png", storage_path: null, google_drive_url: null, status: "coming_soon" },
+  { slug: "arcade-boy", name: "ARCADE BOY", description: "Retro arcade energy for your BF companion.", pack_number: 4, price_inr: 149, preview_image: "/sprites/bf/idle.png", storage_path: null, google_drive_url: null, status: "coming_soon" },
 ];
 
 export default function MarketplacePage() {
+  const [packs, setPacks] = useState<MarketplacePack[]>(FALLBACK_PACKS);
+  const [configured, setConfigured] = useState(true);
+  const [selectedPack, setSelectedPack] = useState<MarketplacePack | null>(null);
+  const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/marketplace/packs")
+      .then((response) => response.json())
+      .then((data) => {
+        setConfigured(data.configured);
+        if (Array.isArray(data.packs) && data.packs.length > 0) {
+          setPacks(data.packs);
+        }
+      })
+      .catch(() => setConfigured(false));
+  }, []);
+
+  async function unlockPack() {
+    if (!selectedPack) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/marketplace/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, slug: selectedPack.slug, email }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(data.error || "Unable to unlock this pack.");
+        return;
+      }
+
+      const downloadResponse = await fetch("/api/marketplace/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, slug: selectedPack.slug }),
+      });
+      const download = await downloadResponse.json();
+      if (downloadResponse.ok && download.url) {
+        setMessage("Pack unlocked. Your download is starting.");
+        window.open(download.url, "_blank", "noopener,noreferrer");
+      } else {
+        setMessage("Pack unlocked. Import it in Deskbuddy from Settings → Sprites.");
+      }
+    } catch {
+      setMessage("Unable to verify the unlock code.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="min-h-screen y2k-bg y2k-grid text-[#0e3a4a]">
       <SiteHeader active="marketplace" />
@@ -18,33 +75,28 @@ export default function MarketplacePage() {
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-8">
         <div className="y2k-frame rounded-2xl bg-white/80 p-8 text-center sm:p-12">
           <span className="inline-block rounded-full border-2 border-[#2894a8] bg-[#c7f23a] px-4 py-1.5 font-pixel text-[9px] text-[#145c6a]">
-            COMING SOON
+            SPRITE MARKETPLACE
           </span>
           <h1 className="y2k-title mt-5 font-pixel text-2xl sm:text-5xl">
             MARKETPLACE
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-sm sm:text-base text-[#285f6e]">
-            Custom skin packs are coming soon—we first need to add external skin
-            loading to the Swift project in{" "}
-            <code className="rounded bg-[#e8f5f8] px-2 py-0.5 font-mono-tech text-xs font-bold text-[#145c6a]">
-              Deskbuddy/
-            </code>
-            .
+            Unlock custom packs with your purchase code, then import the downloaded folder or zip in Settings → Sprites.
           </p>
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {UPCOMING_SKINS.map((skin, idx) => (
+          {packs.map((skin, idx) => (
             <div
               key={skin.name}
               className="rounded-2xl border-4 border-[#2894a8] bg-white/90 p-5 shadow-[6px_6px_0_#c7f23a]"
             >
               <div className="flex items-center justify-between">
                 <span className="rounded bg-[#f49bba] px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#0e3a4a]">
-                  {skin.pack}
+                  PACK {String(skin.pack_number).padStart(2, "0")}
                 </span>
                 <span className="rounded bg-[#c7f23a] px-2 py-0.5 font-pixel text-[7px] text-[#145c6a]">
-                  COMING SOON
+                  {skin.status === "available" ? `₹${skin.price_inr}` : "COMING SOON"}
                 </span>
               </div>
 
@@ -55,7 +107,7 @@ export default function MarketplacePage() {
                   }`}
                 >
                   <img
-                    src={skin.sprite}
+                    src={skin.preview_image || "/sprites/surprised.png"}
                     alt={skin.name}
                     className="pixel-art h-14 w-14 object-contain"
                   />
@@ -65,9 +117,43 @@ export default function MarketplacePage() {
               <h2 className="font-pixel text-[11px] text-[#145c6a]">
                 {skin.name}
               </h2>
+              {skin.description && (
+                <p className="mt-2 font-mono-tech text-xs text-[#285f6e]">{skin.description}</p>
+              )}
+              {skin.status === "available" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPack(skin);
+                    setMessage("");
+                  }}
+                  className="mt-4 w-full rounded-xl border-2 border-[#145c6a] bg-[#c7f23a] px-3 py-2.5 font-pixel text-[8px] text-[#145c6a]"
+                >
+                  UNLOCK PACK
+                </button>
+              )}
             </div>
           ))}
         </div>
+
+        {selectedPack && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#145c6a]/40 p-4">
+            <div className="w-full max-w-md rounded-2xl border-4 border-[#145c6a] bg-white p-6 shadow-[8px_8px_0_#c7f23a]">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-pixel text-xs text-[#145c6a]">UNLOCK {selectedPack.name}</h2>
+                <button type="button" onClick={() => setSelectedPack(null)} className="font-pixel text-xs text-[#145c6a]" aria-label="Close">X</button>
+              </div>
+              <div className="mt-5 space-y-3">
+                <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email (optional)" type="email" className="w-full rounded-xl border-2 border-[#145c6a] px-3 py-2.5 font-mono-tech text-xs" />
+                <input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Purchase unlock code" className="w-full rounded-xl border-2 border-[#145c6a] px-3 py-2.5 font-mono-tech text-xs uppercase" />
+              </div>
+              {message && <p className="mt-3 font-mono-tech text-xs text-[#285f6e]">{message}</p>}
+              <button type="button" disabled={busy || !configured} onClick={unlockPack} className="mt-5 w-full rounded-xl border-2 border-[#145c6a] bg-[#c7f23a] px-4 py-3 font-pixel text-[9px] text-[#145c6a] disabled:opacity-50">
+                {busy ? "CHECKING..." : "VERIFY & DOWNLOAD"}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-12 text-center">
           <Link

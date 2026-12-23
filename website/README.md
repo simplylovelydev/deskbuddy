@@ -1,4 +1,4 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+This is the Deskbuddy Next.js website.
 
 ## Getting Started
 
@@ -16,9 +16,15 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Supabase Marketplace
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a Supabase project.
+2. Run `supabase/migrations/20261223000000_marketplace.sql` in the Supabase SQL editor.
+3. Copy `website/.env.example` to `website/.env.local`.
+4. Set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+5. Upload `.zip` or extracted sprite packs to the private `sprite-packs` Storage bucket.
+6. Insert marketplace rows into `marketplace_packs`, using `storage_path` for a Supabase file or `google_drive_url` for a Google Drive download link.
+7. Insert one SHA-256 hash of each buyer's unlock code into `marketplace_unlock_codes`.
 
 ## Learn More
 
