@@ -396,9 +396,11 @@ struct SettingsView: View {
                 )
 
                 integrationRow(
-                    title: "Music App Sync",
+                    title: "Spotify & Apple Music",
                     detail: integrations.musicNowPlaying,
-                    status: settings.musicLinkEnabled ? "Live" : "Disabled",
+                    status: !settings.musicLinkEnabled
+                        ? "Disabled"
+                        : (integrations.activeMusicApp.isEmpty ? "Live" : integrations.activeMusicApp),
                     isOn: $settings.musicLinkEnabled
                 )
 
@@ -1416,15 +1418,15 @@ struct SettingsView: View {
             )
         )
 
-        // 7. Automation (Mail, Notes, Music)
+        // 7. Automation (Mail, Notes, Music, Spotify)
         let autoDenied = integrations.lastMailCheckStatus.contains("Allow Automation")
             || integrations.notesStatus.contains("Allow Automation")
             || integrations.musicNowPlaying.contains("Allow Automation")
         items.append(
             PermissionStatusItem(
                 id: "automation",
-                title: "Automation (Mail, Notes, Music)",
-                detail: "Allows AppleScript checks when Mail, Notes, or Music are open.",
+                title: "Automation (Mail, Notes, Music, Spotify)",
+                detail: "Allows AppleScript checks when Mail, Notes, Music, or Spotify are open.",
                 statusText: autoDenied ? "Needs Approval" : "Managed by macOS",
                 level: autoDenied ? .needsAction : .granted,
                 actionLabel: "Settings",

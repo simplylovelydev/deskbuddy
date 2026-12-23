@@ -36,6 +36,8 @@ final class BuddyIntegrationsManager: ObservableObject {
     @Published var remindersStatus: String = "Not connected"
     @Published var contactsStatus: String = "Not connected"
     @Published var musicNowPlaying: String = "Not playing"
+    @Published private(set) var isMusicPlaying: Bool = false
+    @Published var activeMusicApp: String = ""
     @Published var lastMailCheckStatus: String = "Idle"
     @Published var messagesStatus: String = "Idle"
     @Published var latestMessageSummary: String = "None yet"
@@ -85,7 +87,7 @@ final class BuddyIntegrationsManager: ObservableObject {
     private var lastSeenNoteSignature: String = ""
     private var didSeedNotes: Bool = false
     private var lastMusicTrackSignature: String = ""
-    private var isMusicPlaying: Bool = false
+    private var musicPlayerStates: [String: (isPlaying: Bool, label: String, signature: String, status: String)] = [:]
     private var isCheckingMail: Bool = false
     private var isCheckingMessages: Bool = false
     private var didSeedMessages: Bool = false
@@ -300,6 +302,8 @@ final class BuddyIntegrationsManager: ObservableObject {
         if settings.musicLinkEnabled {
             syncMusicPlaybackStateViaScript()
         } else {
+            musicPlayerStates.removeAll()
+            activeMusicApp = ""
             musicNowPlaying = "Disabled"
             setMusicActive(false)
         }
@@ -348,14 +352,12 @@ final class BuddyIntegrationsManager: ObservableObject {
         }
 
         if settings.musicLinkEnabled {
-            if musicNowPlaying == "Disabled" {
-                musicNowPlaying = "Not playing"
-            }
+            syncMusicPlaybackStateViaScript()
         } else {
+            musicPlayerStates.removeAll()
+            activeMusicApp = ""
             musicNowPlaying = "Disabled"
-            if isMusicPlaying {
-                setMusicActive(false)
-            }
+            setMusicActive(false)
         }
 
         if settings.mailOTPEnabled {
@@ -708,10 +710,15 @@ final class BuddyIntegrationsManager: ObservableObject {
         return trimmed.isEmpty ? "Mail" : trimmed
     }
 
-    // MARK: - Music App (DistributedNotificationCenter + AppleScript fallback)
+    // MARK: - Music & Spotify (DistributedNotificationCenter + AppleScript sync)
+
+    nonisolated private static let appleMusicBundleID = "com.apple.Music"
+    nonisolated private static let spotifyBundleID = "com.spotify.client"
 
     private func observeMusicNotifications() {
-        DistributedNotificationCenter.default().addObserver(
+        let dnc = DistributedNotificationCenter.default()
+
+        dnc.addObserver(
             forName: NSNotification.Name("com.apple.Music.playerInfo"),
             object: nil,
             queue: .main
@@ -722,76 +729,232 @@ final class BuddyIntegrationsManager: ObservableObject {
             let artist = (userInfo["Artist"] as? String) ?? ""
 
             Task { @MainActor in
-                BuddyIntegrationsManager.shared.handleMusicUpdate(state: state, title: title, artist: artist)
+                BuddyIntegrationsManager.shared.handleMusicUpdate(
+                    source: "Apple Music",
+                    state: state,
+                    title: title,
+                    artist: artist
+                )
+            }
+        }
+
+        dnc.addObserver(
+            forName: NSNotification.Name("com.spotify.client.PlaybackStateChanged"),
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let userInfo = notification.userInfo else { return }
+            let state = (userInfo["Player State"] as? String) ?? ""
+            let title = (userInfo["Name"] as? String) ?? ""
+            let artist = (userInfo["Artist"] as? String) ?? ""
+
+            Task { @MainActor in
+                BuddyIntegrationsManager.shared.handleMusicUpdate(
+                    source: "Spotify",
+                    state: state,
+                    title: title,
+                    artist: artist
+                )
+            }
+        }
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        wsCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier,
+                  bundleID == Self.appleMusicBundleID || bundleID == Self.spotifyBundleID else {
+                return
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard BuddySettings.shared.musicLinkEnabled, !BuddyIntegrationsManager.shared.isSuspended else { return }
+                BuddyIntegrationsManager.shared.syncMusicPlaybackStateViaScript()
+            }
+        }
+
+        wsCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier else {
+                return
+            }
+            let source: String
+            if bundleID == Self.appleMusicBundleID {
+                source = "Apple Music"
+            } else if bundleID == Self.spotifyBundleID {
+                source = "Spotify"
+            } else {
+                return
+            }
+            Task { @MainActor in
+                let manager = BuddyIntegrationsManager.shared
+                manager.musicPlayerStates.removeValue(forKey: source)
+                manager.recomputeMusicState(triggerAlertForSource: nil)
             }
         }
     }
 
     private func syncMusicPlaybackStateViaScript() {
-        guard isAppRunning(bundleID: "com.apple.Music") else {
-            musicNowPlaying = "Music app closed"
-            setMusicActive(false)
-            return
-        }
-
-        let script = """
-        tell application "Music"
-            if player state is playing then
-                set trackName to name of current track
-                set trackArtist to artist of current track
-                return "Playing||" & trackName & "||" & trackArtist
-            else
-                return "Paused||||"
-            end if
-        end tell
-        """
-
-        runAppleScript(script) { result in
-            Task { @MainActor in
-                let manager = BuddyIntegrationsManager.shared
-                switch result {
-                case .success(let output):
-                    let parts = output.components(separatedBy: "||")
-                    let state = parts.indices.contains(0) ? parts[0] : "Paused"
-                    let title = parts.indices.contains(1) ? parts[1] : ""
-                    let artist = parts.indices.contains(2) ? parts[2] : ""
-                    manager.handleMusicUpdate(state: state, title: title, artist: artist)
-                case .failure:
-                    manager.musicNowPlaying = "Allow Automation for Music"
-                }
-            }
-        }
-    }
-
-    private func handleMusicUpdate(state: String, title: String, artist: String) {
         guard BuddySettings.shared.musicLinkEnabled else {
+            musicPlayerStates.removeAll()
+            activeMusicApp = ""
             musicNowPlaying = "Disabled"
             setMusicActive(false)
             return
         }
 
-        if state == "Playing" {
+        let musicRunning = isAppRunning(bundleID: Self.appleMusicBundleID)
+        let spotifyRunning = isAppRunning(bundleID: Self.spotifyBundleID)
+
+        if !musicRunning {
+            musicPlayerStates.removeValue(forKey: "Apple Music")
+        }
+        if !spotifyRunning {
+            musicPlayerStates.removeValue(forKey: "Spotify")
+        }
+
+        guard musicRunning || spotifyRunning else {
+            recomputeMusicState(triggerAlertForSource: nil)
+            return
+        }
+
+        if musicRunning {
+            let musicScript = """
+            tell application "Music"
+                if player state is playing then
+                    set trackName to name of current track
+                    set trackArtist to artist of current track
+                    return "Playing||" & trackName & "||" & trackArtist
+                else
+                    return "Paused||||"
+                end if
+            end tell
+            """
+            runAppleScript(musicScript) { result in
+                Task { @MainActor in
+                    let manager = BuddyIntegrationsManager.shared
+                    switch result {
+                    case .success(let output):
+                        let parts = output.components(separatedBy: "||")
+                        let state = parts.indices.contains(0) ? parts[0] : "Paused"
+                        let title = parts.indices.contains(1) ? parts[1] : ""
+                        let artist = parts.indices.contains(2) ? parts[2] : ""
+                        manager.handleMusicUpdate(source: "Apple Music", state: state, title: title, artist: artist)
+                    case .failure:
+                        manager.musicPlayerStates["Apple Music"] = (false, "", "", "Allow Automation for Music")
+                        manager.recomputeMusicState(triggerAlertForSource: nil)
+                    }
+                }
+            }
+        }
+
+        if spotifyRunning {
+            let spotifyScript = """
+            tell application "Spotify"
+                if player state is playing then
+                    set trackName to name of current track
+                    set trackArtist to artist of current track
+                    return "Playing||" & trackName & "||" & trackArtist
+                else
+                    return "Paused||||"
+                end if
+            end tell
+            """
+            runAppleScript(spotifyScript) { result in
+                Task { @MainActor in
+                    let manager = BuddyIntegrationsManager.shared
+                    switch result {
+                    case .success(let output):
+                        let parts = output.components(separatedBy: "||")
+                        let state = parts.indices.contains(0) ? parts[0] : "Paused"
+                        let title = parts.indices.contains(1) ? parts[1] : ""
+                        let artist = parts.indices.contains(2) ? parts[2] : ""
+                        manager.handleMusicUpdate(source: "Spotify", state: state, title: title, artist: artist)
+                    case .failure:
+                        manager.musicPlayerStates["Spotify"] = (false, "", "", "Allow Automation for Spotify")
+                        manager.recomputeMusicState(triggerAlertForSource: nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func handleMusicUpdate(source: String, state: String, title: String, artist: String) {
+        guard BuddySettings.shared.musicLinkEnabled else {
+            musicPlayerStates.removeAll()
+            activeMusicApp = ""
+            musicNowPlaying = "Disabled"
+            setMusicActive(false)
+            return
+        }
+
+        let normalizedState = state.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isPlaying = normalizedState.caseInsensitiveCompare("Playing") == .orderedSame
+
+        if isPlaying {
+            let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
             let label: String
-            if !title.isEmpty && !artist.isEmpty {
-                label = "\(title) — \(artist)"
-            } else if !title.isEmpty {
-                label = title
+            if !cleanTitle.isEmpty && !cleanArtist.isEmpty {
+                label = "\(cleanTitle) — \(cleanArtist)"
+            } else if !cleanTitle.isEmpty {
+                label = cleanTitle
             } else {
                 label = "Playing"
             }
 
-            musicNowPlaying = label
-            let signature = "\(title)|\(artist)"
-            let trackChanged = (signature != lastMusicTrackSignature && !title.isEmpty)
-            lastMusicTrackSignature = signature
+            let signature = "\(source)|\(cleanTitle)|\(cleanArtist)"
+            musicPlayerStates[source] = (true, label, signature, "Playing")
+            recomputeMusicState(triggerAlertForSource: source)
+        } else {
+            let statusText = normalizedState.isEmpty ? "Paused" : normalizedState
+            musicPlayerStates[source] = (false, "", "", statusText)
+            recomputeMusicState(triggerAlertForSource: nil)
+        }
+    }
+
+    private func recomputeMusicState(triggerAlertForSource: String?) {
+        // Prefer the player that just updated, otherwise fall back to any active player.
+        let orderedSources: [String]
+        if let preferred = triggerAlertForSource {
+            orderedSources = [preferred] + ["Spotify", "Apple Music"].filter { $0 != preferred }
+        } else {
+            orderedSources = ["Spotify", "Apple Music"]
+        }
+
+        if let activeSource = orderedSources.first(where: { musicPlayerStates[$0]?.isPlaying == true }),
+           let info = musicPlayerStates[activeSource] {
+            activeMusicApp = activeSource
+            musicNowPlaying = info.label
+
+            let trackChanged = (info.signature != lastMusicTrackSignature && !info.label.isEmpty && info.label != "Playing")
+            lastMusicTrackSignature = info.signature
             setMusicActive(true)
 
-            if trackChanged && BuddySettings.shared.activeAvatar {
-                emitAlert("Vibing to \(label)", mood: .music, duration: 4.5, playSound: false)
+            if trackChanged && triggerAlertForSource == activeSource && BuddySettings.shared.activeAvatar {
+                emitAlert("Vibing to \(info.label)", mood: .music, duration: 4.5, playSound: false)
             }
+            return
+        }
+
+        activeMusicApp = ""
+        setMusicActive(false)
+
+        if let permissionMsg = musicPlayerStates.values.first(where: { $0.status.contains("Allow Automation") })?.status {
+            musicNowPlaying = permissionMsg
+        } else if !isAppRunning(bundleID: Self.appleMusicBundleID) && !isAppRunning(bundleID: Self.spotifyBundleID) {
+            musicNowPlaying = "Spotify & Apple Music closed"
+        } else if let paused = musicPlayerStates.values.first(where: { !$0.status.isEmpty })?.status {
+            musicNowPlaying = paused
         } else {
-            musicNowPlaying = state.isEmpty ? "Not playing" : state
-            setMusicActive(false)
+            musicNowPlaying = "Not playing"
         }
     }
 

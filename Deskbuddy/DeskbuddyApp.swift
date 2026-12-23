@@ -378,7 +378,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastAvatarActivityTime = Date()
         if isSitting {
             isSitting = false
-            NotificationCenter.default.post(name: .buddyMoodChanged, object: BuddyMood.normal)
+            let restMood: BuddyMood = BuddyIntegrationsManager.shared.isMusicPlaying ? .music : .normal
+            NotificationCenter.default.post(name: .buddyMoodChanged, object: restMood)
         }
         updateLoopCadence()
     }
@@ -869,7 +870,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        self.isListeningToMusic = false
+        self.isListeningToMusic = BuddyIntegrationsManager.shared.isMusicPlaying
 
         if mood == .dance {
             NotificationCenter.default.post(name: .hideBubble, object: nil)
@@ -879,7 +880,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard !text.isEmpty else { return }
         if BuddySettings.shared.activeAvatar {
-            NotificationCenter.default.post(name: .buddyMoodChanged, object: mood)
+            if !BuddyIntegrationsManager.shared.isMusicPlaying {
+                NotificationCenter.default.post(name: .buddyMoodChanged, object: mood)
+            }
             NotificationCenter.default.post(name: .triggerBubble, object: text)
         } else {
             NotificationCenter.default.post(name: .triggerExpressionOnly, object: mood)

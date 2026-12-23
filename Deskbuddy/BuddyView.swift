@@ -344,9 +344,7 @@ struct BuddyView: View {
     private func triggerTemporaryPose(_ newMood: BuddyMood, text: String?, duration: Double = 5.0) {
         resetTask?.cancel()
         mood = newMood
-        if newMood == .music || newMood == .dance {
-            showBubble = false
-        } else if let text = text, !text.isEmpty {
+        if let text = text, !text.isEmpty {
             message = text
             showBubble = true
         } else {
@@ -354,7 +352,7 @@ struct BuddyView: View {
         }
 
         let task = DispatchWorkItem {
-            mood = .normal
+            mood = integrations.isMusicPlaying ? .music : .normal
             showBubble = false
         }
         resetTask = task
@@ -547,6 +545,15 @@ struct BuddyView: View {
         .onReceive(NotificationCenter.default.publisher(for: .buddyPowerStateChanged)) { notification in
             if let paused = notification.object as? Bool {
                 isPowerPaused = paused
+            }
+        }
+        .onChange(of: integrations.isMusicPlaying) { _, isPlaying in
+            if isPlaying {
+                if !showBubble {
+                    mood = .music
+                }
+            } else if mood == .music {
+                mood = .normal
             }
         }
     }
