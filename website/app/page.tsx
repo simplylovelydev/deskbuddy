@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SiteHeader } from "./components/SiteHeader";
 import { HeroTitleWithToggle } from "./components/HeroTitleWithToggle";
 import { RandomY2KStickers } from "./components/RandomY2KStickers";
+import { LatestReleaseButton } from "./components/LatestReleaseButton";
 
 const FEATURES = [
   {
@@ -56,12 +57,7 @@ export default function HomePage() {
 
           {/* Action Row */}
           <div className="relative z-20 mt-6 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href="https://github.com/simplylovelydev/deskbuddy/releases/latest"
-              className="rounded-xl border-2 border-[#145c6a] bg-[#c7f23a] px-6 py-3 font-pixel text-[10px] text-[#145c6a] transition hover:bg-[#d8ff5c]"
-            >
-              DOWNLOAD LATEST (.DMG)
-            </a>
+            <LatestReleaseButton />
 
             <Link
               href="/marketplace"

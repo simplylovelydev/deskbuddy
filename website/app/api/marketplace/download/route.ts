@@ -2,6 +2,23 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase";
 
+function googleDriveDirectUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname.includes("drive.google.com")) return url;
+
+    const idFromQuery = parsed.searchParams.get("id");
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([^/]+)/);
+    const id = idFromQuery || fileMatch?.[1];
+
+    return id
+      ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`
+      : url;
+  } catch {
+    return url;
+  }
+}
+
 export async function POST(request: NextRequest) {
   const { code, slug } = await request.json();
   if (typeof code !== "string" || typeof slug !== "string") {
@@ -52,7 +69,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (pack.google_drive_url) {
-    return NextResponse.json({ url: pack.google_drive_url, source: "google_drive" });
+    return NextResponse.json({
+      url: googleDriveDirectUrl(pack.google_drive_url),
+      source: "google_drive",
+    });
   }
 
   return NextResponse.json({ error: "No download is available for this pack." }, { status: 404 });
