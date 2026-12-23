@@ -3,45 +3,7 @@ import { SiteHeader } from "./components/SiteHeader";
 import { HeroTitleWithToggle } from "./components/HeroTitleWithToggle";
 import { RandomY2KStickers } from "./components/RandomY2KStickers";
 import { LatestReleaseButton } from "./components/LatestReleaseButton";
-
-const FEATURES = [
-  {
-    code: "01 // AVATARS",
-    title: "GF & BF 32-Bit Pixel Sprites",
-    detail:
-      "Frame-accurate pixel characters with automatic height normalization, soft ground shadows, and cursor-following physics.",
-  },
-  {
-    code: "02 // ON-DEVICE AI",
-    title: "ScreenCaptureKit + Vision + Apple Intelligence",
-    detail:
-      "Reads active screen context locally via ScreenCaptureKit, Vision OCR, and FoundationModels. Zero cloud APIs and zero data leaving your Mac.",
-  },
-  {
-    code: "03 // MODES",
-    title: "Active Avatar & Silent Ambient",
-    detail:
-      "Switch between live thought bubbles (or triple-click your buddy) and silent expression-only reactions with 5 or 10-minute ambient check-ins.",
-  },
-  {
-    code: "04 // STATES",
-    title: "Idle Sit, Music, Dance & Code Hints",
-    detail:
-      "Sits after 10 seconds idle, keeps Music & Dance active on toggle, and chimes in with concise logic or math hints when code or equations appear.",
-  },
-  {
-    code: "05 // STUDIO",
-    title: "5-Step Setup & <Name>'s Studio",
-    detail:
-      "Clean Apple-style onboarding for your companion, name, reply mode, cloud theme, and optional sprite pack.",
-  },
-  {
-    code: "06 // BOSS KEY",
-    title: "Instant ⌘⇧D Hide / Summon",
-    detail:
-      "Toggle Deskbuddy on or off across your desktop with a single system-wide shortcut whenever you need a clean screen.",
-  },
-];
+import { FeatureSpriteCards } from "./components/FeatureSpriteCards";
 
 export default function HomePage() {
   return (
@@ -105,26 +67,7 @@ export default function HomePage() {
             </span>
           </div>
 
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((feat) => (
-              <article
-                key={feat.code}
-                className="flex flex-col justify-between rounded-2xl border-4 border-[#2894a8] bg-white/90 p-5 transition"
-              >
-                <div>
-                  <span className="inline-block rounded bg-[#f49bba] px-2 py-1 font-mono-tech text-[10px] font-bold text-[#0e3a4a]">
-                    {feat.code}
-                  </span>
-                  <h3 className="mt-4 text-lg font-bold text-[#145c6a]">
-                    {feat.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#285f6e]">
-                    {feat.detail}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
+          <FeatureSpriteCards />
         </section>
 
         {/* Quick Install */}
