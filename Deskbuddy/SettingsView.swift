@@ -236,9 +236,9 @@ struct SettingsView: View {
             }
         } message: {
             if AppUninstaller.canDeleteAppBundle() {
-                Text("This permanently removes Deskbuddy.app along with all preferences, custom sprite packs, caches, and saved state so reinstalling starts completely fresh.")
+                Text("This resets all Deskbuddy macOS permissions, removes preferences, onboarding state, custom sprite packs, caches, logs, saved state, and deletes Deskbuddy.app so reinstalling starts completely fresh. If macOS keeps Full Disk Access protected, remove it in System Settings → Privacy & Security.")
             } else {
-                Text("This removes all Deskbuddy preferences, custom sprite packs, caches, and saved state, then quits. Drag Deskbuddy.app to the Trash manually if needed.")
+                Text("This resets all Deskbuddy macOS permissions and removes preferences, onboarding state, custom sprite packs, caches, logs, and saved state, then quits. Drag Deskbuddy.app to the Trash manually if needed. If macOS keeps Full Disk Access protected, remove it in System Settings → Privacy & Security.")
             }
         }
         .onAppear {
@@ -631,7 +631,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Uninstall & Reset")
                         .font(.system(size: 13.5, weight: .bold))
-                    Text("Removes Deskbuddy preferences, sprite packs, caches & saved state so reinstalling shows the Setup Guide again.")
+                    Text("Uninstall removes Deskbuddy.app, all macOS permissions, preferences, sprite packs, caches, logs & saved state so reinstalling starts completely fresh.")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -857,6 +857,17 @@ struct SettingsView: View {
                                 .font(.system(size: 10.5))
                                 .foregroundColor(.secondary)
                         }
+                    }
+                }
+
+                leftAlignedToggle(isOn: $settings.autoInstallUpdates) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Download & install updates automatically")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text("Installs silently when Deskbuddy.app is in /Applications (skips Low Power Mode)")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 

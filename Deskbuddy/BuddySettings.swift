@@ -84,6 +84,7 @@ final class BuddySettings: ObservableObject {
 
     // GitHub Updates
     @AppStorage("autoCheckUpdates") var autoCheckUpdates: Bool = true
+    @AppStorage("autoInstallUpdates") var autoInstallUpdates: Bool = true
     @AppStorage("lastUpdateCheckTimestamp") var lastUpdateCheckTimestamp: Double = 0
 
     var displayName: String {

@@ -80,6 +80,92 @@ enum UpdateState: Equatable {
     case error(message: String)
 }
 
+private final class DMGDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Int64, Int64) -> Void
+    private var continuation: CheckedContinuation<URL, Error>?
+    private let lock = NSLock()
+    private var completed = false
+
+    init(onProgress: @escaping @Sendable (Int64, Int64) -> Void) {
+        self.onProgress = onProgress
+    }
+
+    func waitForCompletion(with task: URLSessionDownloadTask) async throws -> URL {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                lock.lock()
+                self.continuation = cont
+                lock.unlock()
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func finish(_ result: Result<URL, Error>) {
+        lock.lock()
+        guard !completed else {
+            lock.unlock()
+            return
+        }
+        completed = true
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(with: result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        onProgress(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        if let http = downloadTask.response as? HTTPURLResponse,
+           !(200...299).contains(http.statusCode) {
+            finish(.failure(NSError(
+                domain: "DeskbuddyUpdate",
+                code: http.statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to download DMG (HTTP \(http.statusCode))."]
+            )))
+            return
+        }
+
+        // Move immediately out of URLSession's ephemeral location before returning.
+        let fm = FileManager.default
+        let safeURL = fm.temporaryDirectory.appendingPathComponent("DeskbuddyDownload-\(UUID().uuidString).dmg")
+        do {
+            if fm.fileExists(atPath: safeURL.path) {
+                try fm.removeItem(at: safeURL)
+            }
+            try fm.moveItem(at: location, to: safeURL)
+            finish(.success(safeURL))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        if let error {
+            finish(.failure(error))
+        }
+    }
+}
+
 @MainActor
 final class AppUpdateManager: ObservableObject {
     static let shared = AppUpdateManager()
@@ -92,6 +178,7 @@ final class AppUpdateManager: ObservableObject {
     @Published private(set) var lastCheckedDate: Date?
 
     private var downloadTask: Task<Void, Never>?
+    private var activeSession: URLSession?
     private var autoCheckScheduled = false
     private let dailyInterval: TimeInterval = 24 * 60 * 60
 
@@ -102,7 +189,7 @@ final class AppUpdateManager: ObservableObject {
         }
     }
 
-    // MARK: - Version Helpers
+    // MARK: - Version & Installability Helpers
 
     var currentVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
@@ -132,6 +219,18 @@ final class AppUpdateManager: ObservableObject {
         }
     }
 
+    var canSelfInstallInPlace: Bool {
+        let appURL = Bundle.main.bundleURL.standardizedFileURL
+        let path = appURL.path
+        if appURL.pathExtension.lowercased() != "app" {
+            return false
+        }
+        if path.contains("/AppTranslocation/") || path.contains("/DerivedData/") {
+            return false
+        }
+        return FileManager.default.isWritableFile(atPath: appURL.deletingLastPathComponent().path)
+    }
+
     /// Compares semantic version tags like "v1.2.3", "1.2", or "1.0.10-beta".
     nonisolated static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
         let parsedCandidate = parseNumericVersion(candidate)
@@ -153,7 +252,6 @@ final class AppUpdateManager: ObservableObject {
         if cleaned.lowercased().hasPrefix("v") {
             cleaned = String(cleaned.dropFirst())
         }
-        // Drop pre-release/build metadata after '-' or '+'
         if let dash = cleaned.firstIndex(where: { $0 == "-" || $0 == "+" }) {
             cleaned = String(cleaned[..<dash])
         }
@@ -172,7 +270,7 @@ final class AppUpdateManager: ObservableObject {
 
         Task { [weak self] in
             // Wait until startup settles before touching the network.
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
             await self?.performDailyCheckIfDue()
         }
     }
@@ -204,6 +302,7 @@ final class AppUpdateManager: ObservableObject {
         var request = URLRequest(url: apiURL, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Deskbuddy/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -237,10 +336,32 @@ final class AppUpdateManager: ObservableObject {
             if isNewer {
                 if let dmg = release.preferredDMGAsset {
                     state = .updateAvailable(release: release, asset: dmg)
-                    if !userInitiated {
+
+                    let shouldAutoInstall = !userInitiated
+                        && BuddySettings.shared.autoInstallUpdates
+                        && canSelfInstallInPlace
+                        && !ProcessInfo.processInfo.isLowPowerModeEnabled
+
+                    if shouldAutoInstall {
                         NotificationCenter.default.post(
                             name: .triggerAlertBubble,
-                            object: "Update \(release.displayVersion) is ready in Settings!"
+                            object: BuddyAlertPayload(
+                                text: "Updating to \(release.displayVersion)…",
+                                mood: .wave,
+                                duration: 4.0,
+                                playSound: false
+                            )
+                        )
+                        startInstall(release: release, asset: dmg)
+                    } else if !userInitiated {
+                        NotificationCenter.default.post(
+                            name: .triggerAlertBubble,
+                            object: BuddyAlertPayload(
+                                text: "Update \(release.displayVersion) is ready in Settings!",
+                                mood: .wave,
+                                duration: 5.5,
+                                playSound: false
+                            )
                         )
                     }
                 } else {
@@ -275,19 +396,27 @@ final class AppUpdateManager: ObservableObject {
     // MARK: - Download & Install DMG
 
     func startInstall(release: GitHubRelease, asset: GitHubReleaseAsset) {
-        guard !isBusy else { return }
+        if case .downloading = state { return }
+        if case .installing = state { return }
 
-        // Ensure current app bundle location is writable before downloading.
-        let appURL = Bundle.main.bundleURL
-        let parentURL = appURL.deletingLastPathComponent()
+        let appURL = Bundle.main.bundleURL.standardizedFileURL
         let pathString = appURL.path
 
-        if pathString.contains("/AppTranslocation/") || !FileManager.default.isWritableFile(atPath: parentURL.path) {
+        if pathString.contains("/AppTranslocation/") {
+            state = .error(message: "Move Deskbuddy.app into /Applications first so macOS allows self-updating.")
+            return
+        }
+        if pathString.contains("/DerivedData/") {
+            state = .error(message: "Running from Xcode DerivedData. Install Deskbuddy.app in /Applications to self-update.")
+            return
+        }
+        if !FileManager.default.isWritableFile(atPath: appURL.deletingLastPathComponent().path) {
             state = .error(message: "Move Deskbuddy.app to /Applications to enable self-updating.")
             return
         }
 
         downloadTask?.cancel()
+        activeSession?.invalidateAndCancel()
         state = .downloading(progress: 0, downloadedBytes: 0, totalBytes: max(asset.size, 0), version: release.displayVersion)
 
         downloadTask = Task { [weak self] in
@@ -298,6 +427,8 @@ final class AppUpdateManager: ObservableObject {
     func cancelDownload() {
         downloadTask?.cancel()
         downloadTask = nil
+        activeSession?.invalidateAndCancel()
+        activeSession = nil
         if let release = latestRelease,
            let dmg = release.preferredDMGAsset,
            Self.isVersion(release.tagName, newerThan: currentVersion) {
@@ -320,59 +451,53 @@ final class AppUpdateManager: ObservableObject {
     private func downloadAndInstall(release: GitHubRelease, asset: GitHubReleaseAsset, targetAppURL: URL) async {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("DeskbuddyUpdate-\(UUID().uuidString)", isDirectory: true)
-        let dmgURL = tempDir.appendingPathComponent(asset.name)
+        var downloadedDMG: URL?
 
         do {
             try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-            var request = URLRequest(url: asset.browserDownloadURL, timeoutInterval: 120)
+            var request = URLRequest(url: asset.browserDownloadURL, timeoutInterval: 180)
             request.setValue("Deskbuddy/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            request.cachePolicy = .reloadIgnoringLocalCacheData
 
-            let (bytes, response) = try await URLSession.shared.bytes(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                throw UpdateInstallError.message("Failed to download DMG (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)).")
-            }
+            let expectedFallback = max(asset.size, 0)
+            let versionLabel = release.displayVersion
 
-            let expectedLength = http.expectedContentLength > 0 ? http.expectedContentLength : max(asset.size, 0)
-            fm.createFile(atPath: dmgURL.path, contents: nil)
-            let handle = try FileHandle(forWritingTo: dmgURL)
-            defer {
-                try? handle.close()
-            }
-
-            var buffer = Data()
-            buffer.reserveCapacity(65_536)
-            var totalRead: Int64 = 0
-            var lastUIUpdate = Date.distantPast
-
-            for try await byte in bytes {
-                try Task.checkCancellation()
-                buffer.append(byte)
-                totalRead += 1
-
-                if buffer.count >= 65_536 {
-                    try handle.write(contentsOf: buffer)
-                    buffer.removeAll(keepingCapacity: true)
-
-                    let now = Date()
-                    if now.timeIntervalSince(lastUIUpdate) >= 0.08 {
-                        lastUIUpdate = now
-                        let progress = expectedLength > 0 ? min(Double(totalRead) / Double(expectedLength), 1.0) : 0
-                        state = .downloading(
+            let delegate = DMGDownloadDelegate { [weak self] written, expected in
+                let total = expected > 0 ? expected : expectedFallback
+                let progress = total > 0 ? min(Double(written) / Double(total), 1.0) : 0
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if case .downloading = self.state {
+                        self.state = .downloading(
                             progress: progress,
-                            downloadedBytes: totalRead,
-                            totalBytes: expectedLength,
-                            version: release.displayVersion
+                            downloadedBytes: written,
+                            totalBytes: total,
+                            version: versionLabel
                         )
                     }
                 }
             }
 
-            if !buffer.isEmpty {
-                try handle.write(contentsOf: buffer)
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 60
+            config.timeoutIntervalForResource = 300
+            let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+            activeSession = session
+            defer {
+                session.finishTasksAndInvalidate()
+                if activeSession === session {
+                    activeSession = nil
+                }
             }
 
-            try handle.close()
+            let task = session.downloadTask(with: request)
+            let tempFile = try await delegate.waitForCompletion(with: task)
+            try Task.checkCancellation()
+
+            let dmgURL = tempDir.appendingPathComponent(asset.name)
+            try fm.moveItem(at: tempFile, to: dmgURL)
+            downloadedDMG = dmgURL
 
             state = .installing(status: "Mounting update image…")
 
@@ -383,7 +508,7 @@ final class AppUpdateManager: ObservableObject {
                 expectedBundleID: expectedBundleID
             )
 
-            state = .installing(status: "Restarting Deskbuddy…")
+            state = .installing(status: "Installing & restarting…")
 
             try Self.launchReplacementScriptAndTerminate(
                 stagedAppURL: stagedAppURL,
@@ -391,16 +516,18 @@ final class AppUpdateManager: ObservableObject {
                 tempDirURL: tempDir
             )
         } catch is CancellationError {
+            if let downloadedDMG { try? fm.removeItem(at: downloadedDMG) }
             try? fm.removeItem(at: tempDir)
             downloadTask = nil
         } catch {
+            if let downloadedDMG { try? fm.removeItem(at: downloadedDMG) }
             try? fm.removeItem(at: tempDir)
             downloadTask = nil
             state = .error(message: error.localizedDescription)
         }
     }
 
-    // MARK: - Background DMG Staging & Atomic Swap
+    // MARK: - Background DMG Staging & Atomic Same-Directory Swap
 
     private enum UpdateInstallError: LocalizedError {
         case message(String)
@@ -420,7 +547,7 @@ final class AppUpdateManager: ObservableObject {
         try await Task.detached(priority: .userInitiated) {
             let attach = try runProcess(
                 "/usr/bin/hdiutil",
-                arguments: ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noverify", "-plist"]
+                arguments: ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noverify", "-noautoopen", "-plist"]
             )
             guard attach.exitCode == 0 else {
                 let err = attach.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -450,7 +577,7 @@ final class AppUpdateManager: ObservableObject {
                 throw UpdateInstallError.message("No .app bundle found inside the DMG.")
             }
 
-            // Validate bundle identifier when available so we never overwrite with an unrelated app.
+            // Validate Info.plist & matching bundle identifier before staging.
             let infoPlistURL = sourceApp.appendingPathComponent("Contents/Info.plist")
             guard let plistData = try? Data(contentsOf: infoPlistURL),
                   let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any] else {
@@ -463,6 +590,7 @@ final class AppUpdateManager: ObservableObject {
                 throw UpdateInstallError.message("Bundle ID mismatch (\(newBundleID)). Update aborted.")
             }
 
+            // Stage beside targetAppURL so the swap is an instant same-volume atomic rename.
             let parentDir = targetAppURL.deletingLastPathComponent()
             let stagedURL = parentDir.appendingPathComponent(".Deskbuddy-update-\(UUID().uuidString).app", isDirectory: true)
             if fm.fileExists(atPath: stagedURL.path) {
@@ -479,7 +607,6 @@ final class AppUpdateManager: ObservableObject {
                 throw UpdateInstallError.message(err.isEmpty ? "Failed to copy updated app." : "Copy failed: \(err)")
             }
 
-            // Clear quarantine flag so macOS doesn't block relaunch after self-update.
             _ = try? runProcess("/usr/bin/xattr", arguments: ["-dr", "com.apple.quarantine", stagedURL.path])
 
             return stagedURL
@@ -492,8 +619,13 @@ final class AppUpdateManager: ObservableObject {
         tempDirURL: URL
     ) throws {
         let pid = ProcessInfo.processInfo.processIdentifier
-        let backupURL = tempDirURL.appendingPathComponent("backup.app", isDirectory: true)
+        let parentDir = targetAppURL.deletingLastPathComponent()
+        // Same-directory backup guarantees atomic POSIX rename on APFS without cross-volume copies.
+        let backupURL = parentDir.appendingPathComponent(".Deskbuddy-backup-\(UUID().uuidString).app", isDirectory: true)
         let scriptURL = tempDirURL.appendingPathComponent("install_update.sh")
+        let logDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/Deskbuddy", isDirectory: true)
+        let logURL = logDir.appendingPathComponent("update.log")
+        try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
 
         let script = """
         #!/bin/sh
@@ -502,47 +634,71 @@ final class AppUpdateManager: ObservableObject {
         STAGED="$3"
         BACKUP="$4"
         TEMPDIR="$5"
+        LOG="$6"
 
+        echo "[$(date)] Starting Deskbuddy update (waiting for PID $PID)" >> "$LOG"
+
+        TRIES=0
         while kill -0 "$PID" 2>/dev/null; do
             sleep 0.15
+            TRIES=$((TRIES + 1))
+            if [ "$TRIES" -ge 80 ]; then
+                echo "[$(date)] Old process did not exit in time" >> "$LOG"
+                break
+            fi
         done
 
+        sleep 0.25
+
         if [ -d "$TARGET" ]; then
-            if ! mv "$TARGET" "$BACKUP"; then
-                rm -rf "$STAGED" "$TEMPDIR"
+            if ! /bin/mv "$TARGET" "$BACKUP" 2>>"$LOG"; then
+                echo "[$(date)] ERROR: Could not move old app to backup" >> "$LOG"
+                /bin/rm -rf "$STAGED" "$TEMPDIR"
+                /usr/bin/open -n "$TARGET" 2>>"$LOG" || true
                 exit 1
             fi
         fi
 
-        if ! mv "$STAGED" "$TARGET"; then
+        if ! /bin/mv "$STAGED" "$TARGET" 2>>"$LOG"; then
+            echo "[$(date)] ERROR: Could not move staged app into place, rolling back" >> "$LOG"
             if [ -d "$BACKUP" ]; then
-                mv "$BACKUP" "$TARGET"
+                /bin/mv "$BACKUP" "$TARGET" 2>>"$LOG" || true
             fi
-            rm -rf "$TEMPDIR"
-            /usr/bin/open -n "$TARGET"
+            /bin/rm -rf "$TEMPDIR"
+            /usr/bin/open -n "$TARGET" 2>>"$LOG" || true
             exit 1
         fi
 
-        rm -rf "$TEMPDIR"
-        /usr/bin/open -n "$TARGET"
+        /usr/bin/xattr -dr com.apple.quarantine "$TARGET" >/dev/null 2>&1 || true
+        /bin/rm -rf "$BACKUP" "$TEMPDIR"
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true
+
+        sleep 0.35
+        echo "[$(date)] Relaunching $TARGET" >> "$LOG"
+        /usr/bin/open -n "$TARGET" 2>>"$LOG" || /usr/bin/open "$TARGET" 2>>"$LOG" || true
+        echo "[$(date)] Update complete" >> "$LOG"
         """
 
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [
+        // Detach using nohup in a subshell so terminating Deskbuddy never kills the updater script.
+        let launcher = Process()
+        launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+        launcher.arguments = [
+            "-c",
+            "nohup /bin/sh \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" \"$7\" </dev/null >/dev/null 2>&1 &",
+            "deskbuddy-update-launcher",
             scriptURL.path,
             String(pid),
             targetAppURL.path,
             stagedAppURL.path,
             backupURL.path,
-            tempDirURL.path
+            tempDirURL.path,
+            logURL.path
         ]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        try launcher.run()
+        launcher.waitUntilExit()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             NSApplication.shared.terminate(nil)
